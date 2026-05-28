@@ -1,0 +1,81 @@
+import Link from "next/link";
+
+import { Icon } from "@/components/icon";
+import {
+  BotAvatar,
+  ChannelPill,
+  DepInline,
+  STATUS_META,
+  StatusBadge,
+  type Status,
+} from "@/components/primitives";
+import type { Overview } from "@/lib/bot-api";
+import type { Bot } from "@/lib/bots-shared";
+
+export type FleetBotView = {
+  bot: Bot;
+  status: Status;
+  checks: { postgres: boolean; redis: boolean } | null;
+  overview: Overview | null;
+};
+
+function Stat({ label, value }: { label: string; value: string | number }) {
+  return (
+    <div>
+      <div className="text-[10.5px] uppercase tracking-wider text-[var(--fg-3)]">{label}</div>
+      <div className="mt-0.5 font-mono text-[16px] font-semibold tabular-nums">{value}</div>
+    </div>
+  );
+}
+
+export function BotCard({ view }: { view: FleetBotView }) {
+  const { bot, status, checks, overview } = view;
+  const m = STATUS_META[status];
+  const num = (n: number | undefined) => (n === undefined ? "—" : n.toLocaleString());
+
+  return (
+    <Link
+      href={`/bots/${bot.id}`}
+      className="card group relative block cursor-pointer transition-all hover:border-[var(--line-2)]"
+    >
+      <div
+        className="absolute inset-x-0 top-0 h-px"
+        style={{ background: `linear-gradient(90deg, transparent, ${m.color}AA 50%, transparent)` }}
+      />
+      <div className="p-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <BotAvatar name={bot.name} color={bot.avatarColor} size={40} />
+            <div className="min-w-0">
+              <h3 className="truncate text-[15px] font-semibold tracking-tight">{bot.name}</h3>
+              <div className="truncate text-[12.5px] text-[var(--fg-2)]">
+                {bot.description || bot.baseUrl}
+              </div>
+            </div>
+          </div>
+          <StatusBadge status={status} />
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center gap-1.5">
+          {bot.channels.map((c) => (
+            <ChannelPill key={c} channel={c} />
+          ))}
+        </div>
+
+        <div className="mt-5 grid grid-cols-3 gap-3">
+          <Stat label="Total users" value={num(overview?.users)} />
+          <Stat label="Total messages" value={num(overview?.messages)} />
+          <Stat label="KB docs" value={num(overview?.knowledge_base_documents)} />
+        </div>
+
+        <div className="hairline-t mt-4 flex items-center justify-between pt-4">
+          <DepInline label="Postgres" ok={checks?.postgres ?? false} />
+          <DepInline label="Redis" ok={checks?.redis ?? false} />
+          <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[var(--fg-3)]">
+            <Icon name="chevronRight" size={12} /> open
+          </span>
+        </div>
+      </div>
+    </Link>
+  );
+}

@@ -39,3 +39,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local test/dev artifacts
+.playwright-mcp/
+/fleet-empty.png

@@ -1,0 +1,30 @@
+import { notFound } from "next/navigation";
+
+import { ApiErrorCard } from "@/components/bot/api-error";
+import { PromptEditor } from "@/components/bot/prompt-editor";
+import { getPrompt, tryBot } from "@/lib/bot-api";
+import { getBot, getBotConnection } from "@/lib/registry";
+
+export const dynamic = "force-dynamic";
+
+export default async function PromptPage({ params }: { params: Promise<{ botId: string }> }) {
+  const { botId } = await params;
+  const bot = await getBot(botId);
+  if (!bot) notFound();
+
+  const conn = await getBotConnection(botId);
+  const result = conn ? await tryBot(() => getPrompt(conn)) : null;
+
+  if (!result || !result.ok) {
+    return (
+      <div className="mx-auto max-w-[1500px] px-6 py-6">
+        <ApiErrorCard
+          title="Couldn't load the system prompt"
+          error={result?.ok === false ? result.error : { kind: "unreachable", message: "Bot not found" }}
+        />
+      </div>
+    );
+  }
+
+  return <PromptEditor botId={botId} initial={result.data} />;
+}

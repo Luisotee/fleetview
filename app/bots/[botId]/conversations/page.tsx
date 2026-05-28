@@ -1,0 +1,43 @@
+import { notFound } from "next/navigation";
+
+import { ApiErrorCard } from "@/components/bot/api-error";
+import { Conversations } from "@/components/bot/conversations";
+import { getUsers, tryBot } from "@/lib/bot-api";
+import { getBot, getBotConnection } from "@/lib/registry";
+
+export const dynamic = "force-dynamic";
+
+const PAGE = 25;
+
+export default async function ConversationsPage({ params }: { params: Promise<{ botId: string }> }) {
+  const { botId } = await params;
+  const bot = await getBot(botId);
+  if (!bot) notFound();
+
+  const conn = await getBotConnection(botId);
+  const result = conn ? await tryBot(() => getUsers(conn, { limit: PAGE, offset: 0 })) : null;
+
+  if (!result || !result.ok) {
+    return (
+      <div className="px-6 py-6">
+        <ApiErrorCard
+          title="Couldn't load conversations"
+          error={result?.ok === false ? result.error : { kind: "unreachable", message: "Bot not found" }}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="px-6 py-6">
+      <Conversations
+        botId={botId}
+        botName={bot.name}
+        botColor={bot.avatarColor}
+        primaryChannel={bot.channels[0] ?? "whatsapp"}
+        initial={result.data}
+        pageSize={PAGE}
+      />
+    </div>
+  );
+}

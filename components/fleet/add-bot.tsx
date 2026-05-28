@@ -1,0 +1,47 @@
+"use client";
+
+import { useState } from "react";
+
+import { Button } from "@/components/button";
+import { Icon } from "@/components/icon";
+import { BotFormModal } from "@/components/fleet/bot-form-modal";
+
+export function ConnectBotButton() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button icon="link" variant="primary" onClick={() => setOpen(true)}>
+        Connect bot
+      </Button>
+      <BotFormModal open={open} onClose={() => setOpen(false)} />
+    </>
+  );
+}
+
+export function AddBotCard() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        onClick={() => setOpen(true)}
+        className="card group relative overflow-hidden text-left transition-all hover:border-[var(--line-2)]"
+        style={{ minHeight: 232 }}
+      >
+        <div className="grid-bg absolute inset-0 opacity-50" />
+        <div className="relative flex h-full flex-col items-center justify-center p-6 text-center">
+          <div
+            className="mb-3 rounded-xl p-3 transition-transform group-hover:scale-105"
+            style={{ background: "rgba(91,140,255,0.08)", border: "1px dashed rgba(91,140,255,0.35)" }}
+          >
+            <Icon name="plus" size={20} className="text-[#a8c0ff]" />
+          </div>
+          <div className="text-[14px] font-semibold">Connect a bot</div>
+          <div className="mt-1 max-w-[200px] text-[12px] text-[var(--fg-2)]">
+            Point FleetView at an already-deployed WhatsApp + Telegram assistant
+          </div>
+        </div>
+      </button>
+      <BotFormModal open={open} onClose={() => setOpen(false)} />
+    </>
+  );
+}

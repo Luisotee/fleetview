@@ -1,0 +1,108 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+
+import { Icon } from "@/components/icon";
+
+type TopBarUser = { name: string; email: string; role: string };
+
+/**
+ * App chrome: brand + breadcrumb + user menu. Auth is stubbed for now, so the
+ * menu items are placeholders for the future Better Auth integration.
+ */
+export function TopBar({ user }: { user: TopBarUser }) {
+  const pathname = usePathname();
+  const inBot = pathname?.startsWith("/bots/");
+
+  return (
+    <header
+      className="hairline-b flex shrink-0 items-center justify-between px-6"
+      style={{ height: 58, background: "rgba(11,13,17,0.75)", backdropFilter: "blur(10px)" }}
+    >
+      <div className="flex min-w-0 items-center gap-3">
+        <Link href="/" className="group flex shrink-0 items-center gap-2.5">
+          <div
+            className="flex h-7 w-7 items-center justify-center rounded-lg"
+            style={{
+              background: "linear-gradient(140deg, #5b8cff, #2a4ba8)",
+              boxShadow: "inset 0 1px 0 rgba(255,255,255,0.2)",
+            }}
+          >
+            <Icon name="logo" size={15} className="text-white" />
+          </div>
+          <div className="text-[14px] font-semibold tracking-tight transition-colors group-hover:text-white">
+            FleetView
+          </div>
+        </Link>
+        {inBot && (
+          <>
+            <Icon name="chevronRight" size={12} className="shrink-0 text-[var(--fg-3)]" />
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 truncate text-[13px] text-[var(--fg-2)] transition-colors hover:text-[var(--fg-0)]"
+            >
+              <Icon name="fleet" size={13} />
+              Fleet
+            </Link>
+          </>
+        )}
+      </div>
+      <UserMenu user={user} />
+    </header>
+  );
+}
+
+function UserMenu({ user }: { user: TopBarUser }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, [open]);
+
+  const initials = user.name
+    .split(" ")
+    .map((p) => p[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        onClick={() => setOpen((o) => !o)}
+        className="flex items-center gap-2.5 rounded-lg px-1.5 py-1 transition-colors hover:bg-[rgba(255,255,255,0.04)]"
+      >
+        <div
+          className="flex h-7 w-7 items-center justify-center rounded-full text-[11.5px] font-semibold"
+          style={{ background: "linear-gradient(140deg, #5b8cff, #2a4ba8)", color: "#fff" }}
+        >
+          {initials || "?"}
+        </div>
+        <div className="hidden text-left md:block">
+          <div className="text-[12.5px] font-semibold leading-tight">{user.name}</div>
+          <div className="text-[10.5px] capitalize leading-tight text-[var(--fg-3)]">{user.role}</div>
+        </div>
+        <Icon name="chevronDown" size={12} className="text-[var(--fg-3)]" />
+      </button>
+      {open && (
+        <div className="card absolute right-0 top-full mt-2 overflow-hidden" style={{ minWidth: 230, zIndex: 50 }}>
+          <div className="hairline-b px-3.5 py-2.5">
+            <div className="text-[12.5px] font-semibold">{user.name}</div>
+            <div className="font-mono text-[11px] text-[var(--fg-3)]">{user.email}</div>
+          </div>
+          <div className="px-3.5 py-2.5 text-[11.5px] leading-relaxed text-[var(--fg-3)]">
+            Authentication is not yet enabled. Sign-in &amp; team invites arrive with Better Auth.
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

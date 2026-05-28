@@ -1,0 +1,293 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+
+import { Icon } from "@/components/icon";
+import { BotAvatar, ChannelPill, EmptyState } from "@/components/primitives";
+import { loadMessagesAction, loadUsersAction } from "@/lib/actions/conversations";
+import type { Message, UserSummary, UsersResponse } from "@/lib/bot-api";
+
+const MSG_PAGE = 50;
+
+function fmtJid(jid: string): string {
+  if (jid.endsWith("@g.us")) return jid.replace(/@g\.us$/, "");
+  const num = jid.replace(/@.*$/, "").replace(/^tg:/, "tg:");
+  return num.startsWith("tg:") ? num : `+${num}`;
+}
+
+function fmtTime(iso: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const now = new Date();
+  const sameDay = d.toDateString() === now.toDateString();
+  if (sameDay) return d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+function ConvTypeBadge({ type }: { type: "private" | "group" }) {
+  if (type === "group") {
+    return (
+      <span
+        className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-medium"
+        style={{ background: "rgba(176,107,255,0.10)", color: "#d4b5ff", border: "1px solid rgba(176,107,255,0.25)" }}
+      >
+        <Icon name="users" size={10} /> Group
+      </span>
+    );
+  }
+  return (
+    <span
+      className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-medium"
+      style={{ background: "rgba(255,255,255,0.04)", color: "var(--fg-2)", border: "1px solid var(--line)" }}
+    >
+      <Icon name="user" size={10} /> Private
+    </span>
+  );
+}
+
+function Bubble({ msg, botName, botColor, isGroup }: { msg: Message; botName: string; botColor: string; isGroup: boolean }) {
+  const isBot = msg.role === "assistant";
+  return (
+    <div className={`flex gap-3 ${isBot ? "" : "flex-row-reverse"}`}>
+      {isBot && <BotAvatar name={botName} color={botColor} size={28} />}
+      <div className="max-w-[78%]">
+        <div className={`mb-1 text-[10.5px] uppercase tracking-wider text-[var(--fg-3)] ${isBot ? "" : "text-right"}`}>
+          {isBot ? (
+            botName
+          ) : isGroup && msg.sender_name ? (
+            <span className="font-semibold normal-case text-[var(--fg-2)]">{msg.sender_name}</span>
+          ) : (
+            "User"
+          )}
+          {" · "}
+          <span className="font-mono normal-case">{fmtTime(msg.timestamp)}</span>
+        </div>
+        <div
+          className={`bubble whitespace-pre-wrap rounded-xl px-4 py-2.5 text-[13px] ${isBot ? "rounded-tl-sm" : "rounded-tr-sm"}`}
+          style={
+            isBot
+              ? { background: "rgba(91,140,255,0.06)", border: "1px solid rgba(91,140,255,0.18)", color: "var(--fg-0)" }
+              : { background: "var(--bg-2)", border: "1px solid var(--line)", color: "var(--fg-0)" }
+          }
+        >
+          {msg.content}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function Conversations({
+  botId,
+  botName,
+  botColor,
+  primaryChannel,
+  initial,
+  pageSize,
+}: {
+  botId: string;
+  botName: string;
+  botColor: string;
+  primaryChannel: string;
+  initial: UsersResponse;
+  pageSize: number;
+}) {
+  const [users, setUsers] = useState<UserSummary[]>(initial.users);
+  const usersTotal = initial.total;
+  const [loadingUsers, setLoadingUsers] = useState(false);
+  const [q, setQ] = useState("");
+
+  const [activeJid, setActiveJid] = useState<string | undefined>(initial.users[0]?.whatsapp_jid);
+  const active = users.find((u) => u.whatsapp_jid === activeJid);
+
+  const [msgs, setMsgs] = useState<Message[]>([]);
+  const [msgTotal, setMsgTotal] = useState(0);
+  const [loadingMsgs, setLoadingMsgs] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  const filtered = users.filter(
+    (u) => !q || (u.name ?? "").toLowerCase().includes(q.toLowerCase()) || u.whatsapp_jid.includes(q),
+  );
+
+  const loadMoreUsers = async () => {
+    setLoadingUsers(true);
+    const res = await loadUsersAction(botId, pageSize, users.length);
+    setLoadingUsers(false);
+    if (res.ok) setUsers((cur) => [...cur, ...res.data.users]);
+    else toast.error(res.error);
+  };
+
+  const loadTranscript = useCallback(
+    async (jid: string, offset: number) => {
+      setLoadingMsgs(true);
+      const res = await loadMessagesAction(botId, jid, MSG_PAGE, offset);
+      setLoadingMsgs(false);
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      // API returns newest-first; render chronologically (oldest at top).
+      const chrono = [...res.data.messages].reverse();
+      setMsgTotal(res.data.total);
+      setMsgs((cur) => (offset === 0 ? chrono : [...chrono, ...cur]));
+      if (offset === 0) {
+        requestAnimationFrame(() => {
+          if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+        });
+      }
+    },
+    [botId],
+  );
+
+  // Selecting a conversation is a user event, not a sync target — handle it directly.
+  const select = useCallback(
+    (jid: string) => {
+      setActiveJid(jid);
+      setMsgs([]);
+      setMsgTotal(0);
+      void loadTranscript(jid, 0);
+    },
+    [loadTranscript],
+  );
+
+  // Load the initially-selected conversation once on mount (a legitimate data-fetch
+  // effect: it has no external state to sync, it kicks off an async load).
+  useEffect(() => {
+    const first = initial.users[0]?.whatsapp_jid;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (first) void loadTranscript(first, 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const olderRemaining = Math.max(0, msgTotal - msgs.length);
+  const isGroup = active?.conversation_type === "group";
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-[360px_1fr]" style={{ height: "calc(100vh - 220px)" }}>
+      {/* Conversation list */}
+      <div className="card mb-4 flex max-h-full flex-col overflow-hidden lg:mb-0 lg:mr-4">
+        <div className="hairline-b flex flex-col gap-2.5 px-4 py-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <h2 className="text-[13.5px] font-semibold tracking-tight">Conversations</h2>
+              <span className="font-mono text-[11.5px] text-[var(--fg-3)]">{usersTotal.toLocaleString()}</span>
+            </div>
+            <span className="text-[10.5px] uppercase tracking-wider text-[var(--fg-3)]">Read-only</span>
+          </div>
+          <div className="relative">
+            <Icon name="search" size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--fg-3)]" />
+            <input
+              className="input w-full pl-9"
+              placeholder="Search name or JID…"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+          </div>
+        </div>
+        <div className="scroll flex-1 overflow-y-auto">
+          {filtered.length === 0 && <EmptyState icon="search" title="No conversations" hint="Adjust your search query." />}
+          {filtered.map((c) => {
+            const isActive = c.whatsapp_jid === activeJid;
+            return (
+              <button
+                key={c.whatsapp_jid}
+                onClick={() => select(c.whatsapp_jid)}
+                className={`hairline-b flex w-full flex-col gap-1 px-4 py-3 text-left transition-colors last:border-b-0 ${isActive ? "bg-[var(--bg-2)]" : "hover:bg-[var(--bg-2)]/60"}`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate text-[13px] font-semibold">{c.name ?? fmtJid(c.whatsapp_jid)}</span>
+                  <span className="shrink-0 font-mono text-[11px] text-[var(--fg-3)]">{fmtTime(c.last_message_at)}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <ConvTypeBadge type={c.conversation_type} />
+                  <span className="truncate font-mono text-[11px] text-[var(--fg-3)]">{fmtJid(c.whatsapp_jid)}</span>
+                </div>
+                <div className="mt-0.5 font-mono text-[11.5px] text-[var(--fg-3)]">
+                  {c.message_count.toLocaleString()} messages
+                </div>
+              </button>
+            );
+          })}
+          {users.length < usersTotal && (
+            <button
+              onClick={loadMoreUsers}
+              disabled={loadingUsers}
+              className="flex w-full items-center justify-center gap-1.5 px-4 py-3 text-[12px] text-[var(--fg-2)] transition-colors hover:bg-[var(--bg-2)]/60 hover:text-[var(--fg-0)]"
+            >
+              <Icon name="chevronDown" size={12} />
+              {loadingUsers ? "Loading…" : `Load more · ${(usersTotal - users.length).toLocaleString()} remaining`}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Transcript */}
+      {active ? (
+        <div className="card flex flex-col overflow-hidden">
+          <div className="hairline-b flex items-center justify-between gap-4 px-5 py-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <div
+                className="flex h-9 w-9 items-center justify-center rounded-xl"
+                style={{ background: "var(--bg-2)", border: "1px solid var(--line)" }}
+              >
+                <Icon name={isGroup ? "users" : "user"} size={16} className="text-[var(--fg-2)]" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="truncate text-[14px] font-semibold tracking-tight">
+                    {active.name ?? fmtJid(active.whatsapp_jid)}
+                  </span>
+                  <ConvTypeBadge type={active.conversation_type} />
+                  <ChannelPill channel={primaryChannel} />
+                </div>
+                <div className="truncate font-mono text-[12px] text-[var(--fg-3)]">
+                  {fmtJid(active.whatsapp_jid)} · {active.message_count.toLocaleString()} messages
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div ref={scrollRef} className="scroll grid-bg flex-1 space-y-4 overflow-y-auto px-6 py-5" style={{ backgroundColor: "var(--bg-0)" }}>
+            {olderRemaining > 0 && (
+              <div className="flex justify-center">
+                <button
+                  onClick={() => active && loadTranscript(active.whatsapp_jid, msgs.length)}
+                  disabled={loadingMsgs}
+                  className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[11.5px] text-[var(--fg-2)] transition-colors hover:text-[var(--fg-0)]"
+                  style={{ background: "var(--bg-2)", border: "1px solid var(--line)" }}
+                >
+                  <Icon name="history" size={12} />
+                  {loadingMsgs ? "Loading…" : `Load earlier · ${olderRemaining.toLocaleString()} older`}
+                </button>
+              </div>
+            )}
+            {loadingMsgs && msgs.length === 0 && (
+              <div className="flex justify-center py-12 text-[12.5px] text-[var(--fg-3)]">
+                <Icon name="loader" size={16} className="spin" />
+              </div>
+            )}
+            {!loadingMsgs && msgs.length === 0 && (
+              <div className="flex justify-center py-12">
+                <EmptyState icon="message" title="No messages" hint="This conversation has no stored messages." />
+              </div>
+            )}
+            {msgs.map((m, i) => (
+              <Bubble key={`${m.timestamp}-${i}`} msg={m} botName={botName} botColor={botColor} isGroup={!!isGroup} />
+            ))}
+          </div>
+
+          <div className="hairline-t flex items-center gap-2 bg-[var(--bg-2)]/30 px-5 py-3 text-[11.5px] text-[var(--fg-3)]">
+            <Icon name="eye" size={12} />
+            Read-only monitoring · replies cannot be sent from FleetView
+          </div>
+        </div>
+      ) : (
+        <div className="card flex items-center justify-center">
+          <EmptyState icon="message" title="Select a conversation" hint="Pick a conversation from the list to view its transcript." />
+        </div>
+      )}
+    </div>
+  );
+}

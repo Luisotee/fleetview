@@ -1,0 +1,165 @@
+import { z } from "zod";
+
+/**
+ * Zod schemas mirroring the bot's HTTP contract EXACTLY (see the backend's
+ * routes/admin.py + schemas.py). Every bot-API response is validated against
+ * these at the boundary — we never trust the shape coming off the wire.
+ *
+ * Field names/types/enums intentionally match the Python serializers 1:1.
+ */
+
+// ── Health ───────────────────────────────────────────────────────────────────
+// Deployments vary: some expose the dependency checks on GET /health, others on
+// GET /health/ready (both auth-exempt). The db key is "postgres" on some builds
+// and "database" on others, and a check value may be a string ("ok" / "fail: …")
+// or a boolean. We accept all of these and normalise to ok/fail downstream, so
+// the schema is intentionally lenient (health is a best-effort signal, unlike the
+// strictly-validated data endpoints below). Unknown extra keys are ignored.
+const HealthCheckValueSchema = z.union([z.string(), z.boolean()]);
+
+export const HealthRawSchema = z.object({
+  status: z.string().optional(),
+  checks: z
+    .object({
+      postgres: HealthCheckValueSchema.optional(),
+      database: HealthCheckValueSchema.optional(),
+      redis: HealthCheckValueSchema.optional(),
+    })
+    .optional(),
+});
+export type HealthRaw = z.infer<typeof HealthRawSchema>;
+
+// ── Overview ─────────────────────────────────────────────────────────────────
+// GET /admin/overview -> lifetime totals
+export const OverviewSchema = z.object({
+  users: z.number(),
+  messages: z.number(),
+  knowledge_base_documents: z.number(),
+});
+export type Overview = z.infer<typeof OverviewSchema>;
+
+// ── Prompt ───────────────────────────────────────────────────────────────────
+// GET/PUT/DELETE /admin/prompt
+export const PromptSchema = z.object({
+  content: z.string(),
+  is_overridden: z.boolean(),
+  default_length: z.number(),
+  updated_at: z.string().nullable(),
+});
+export type Prompt = z.infer<typeof PromptSchema>;
+
+// ── Settings ─────────────────────────────────────────────────────────────────
+// GET /admin/settings -> { settings: [...] }
+export const SettingTypeSchema = z.enum(["str", "int", "float", "bool"]);
+export type SettingType = z.infer<typeof SettingTypeSchema>;
+
+// value/default can be string | number | boolean | null (masked secrets are "********")
+const SettingValueSchema = z.union([z.string(), z.number(), z.boolean(), z.null()]);
+export type SettingValue = z.infer<typeof SettingValueSchema>;
+
+export const SettingSchema = z.object({
+  key: z.string(),
+  value: SettingValueSchema,
+  default: SettingValueSchema,
+  source: z.enum(["default", "override"]),
+  hot: z.boolean(),
+  category: z.string(),
+  type: SettingTypeSchema,
+  description: z.string(),
+  choices: z.array(z.string()).nullable().optional(),
+  secret: z.boolean(),
+});
+export type Setting = z.infer<typeof SettingSchema>;
+
+export const SettingsResponseSchema = z.object({
+  settings: z.array(SettingSchema),
+});
+export type SettingsResponse = z.infer<typeof SettingsResponseSchema>;
+
+// ── Users / conversations ────────────────────────────────────────────────────
+// GET /admin/users?limit&offset
+export const UserSummarySchema = z.object({
+  whatsapp_jid: z.string(),
+  name: z.string().nullable(),
+  conversation_type: z.enum(["private", "group"]),
+  message_count: z.number(),
+  last_message_at: z.string().nullable(),
+});
+export type UserSummary = z.infer<typeof UserSummarySchema>;
+
+export const UsersResponseSchema = z.object({
+  users: z.array(UserSummarySchema),
+  total: z.number(),
+  limit: z.number(),
+  offset: z.number(),
+});
+export type UsersResponse = z.infer<typeof UsersResponseSchema>;
+
+// GET /admin/users/{jid}/messages?limit&offset
+export const MessageSchema = z.object({
+  role: z.enum(["user", "assistant"]),
+  content: z.string(),
+  sender_name: z.string().nullable(),
+  timestamp: z.string(),
+});
+export type Message = z.infer<typeof MessageSchema>;
+
+export const MessagesResponseSchema = z.object({
+  whatsapp_jid: z.string().optional(),
+  messages: z.array(MessageSchema),
+  total: z.number(),
+  limit: z.number(),
+  offset: z.number(),
+});
+export type MessagesResponse = z.infer<typeof MessagesResponseSchema>;
+
+// ── WhatsApp QR / connection ─────────────────────────────────────────────────
+// GET /admin/whatsapp/qr
+export const WhatsAppStatusSchema = z.object({
+  status: z.enum(["connecting", "qr", "connected", "disconnected", "unavailable"]),
+  connected: z.boolean(),
+  qr: z.string().nullable(),
+  qr_generated_at: z.string().nullable(),
+});
+export type WhatsAppStatus = z.infer<typeof WhatsAppStatusSchema>;
+
+// ── Knowledge base ───────────────────────────────────────────────────────────
+export const KbStatusSchema = z.enum(["pending", "processing", "completed", "partial", "failed"]);
+export type KbStatus = z.infer<typeof KbStatusSchema>;
+
+export const KbDocumentSchema = z.object({
+  id: z.string(),
+  original_filename: z.string(),
+  status: KbStatusSchema,
+  chunk_count: z.number(),
+  file_size_bytes: z.number(),
+  upload_date: z.string(),
+  processed_date: z.string().nullable(),
+  error_message: z.string().nullable(),
+  doc_metadata: z.unknown().nullable().optional(),
+});
+export type KbDocument = z.infer<typeof KbDocumentSchema>;
+
+// GET /knowledge-base/documents -> { documents, total, limit, offset }
+export const KbListResponseSchema = z.object({
+  documents: z.array(KbDocumentSchema),
+  total: z.number(),
+  limit: z.number(),
+  offset: z.number(),
+});
+export type KbListResponse = z.infer<typeof KbListResponseSchema>;
+
+export const KbUploadResponseSchema = z.object({
+  document_id: z.string(),
+  filename: z.string(),
+  status: z.string(),
+  message: z.string(),
+});
+export type KbUploadResponse = z.infer<typeof KbUploadResponseSchema>;
+
+export const KbDeleteResponseSchema = z.object({
+  success: z.boolean(),
+  message: z.string(),
+  deleted_chunks: z.number().optional(),
+});
+export type KbDeleteResponse = z.infer<typeof KbDeleteResponseSchema>;
