@@ -43,22 +43,18 @@ lucide-react · Drizzle ORM · Neon Postgres · Zod · Sonner · `qrcode`.
      ```bash
      node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
      ```
-   - `SEED_BOT_*` — a real deployed bot to register on first run (optional).
 
 3. **Migrate the database**
    ```bash
    pnpm db:migrate        # applies drizzle/*.sql to Neon
    ```
 
-4. **Seed a bot** (optional — you can also add bots from the UI)
-   ```bash
-   pnpm seed              # registers the SEED_BOT_* bot, encrypting its key
-   ```
-
-5. **Run**
+4. **Run**
    ```bash
    pnpm dev               # http://localhost:3000
    ```
+   Add bots from the UI with **Connect bot** (name, base URL, X-API-Key,
+   channels) — the key is encrypted at rest on save.
 
 ## Scripts
 | Script | Purpose |
@@ -69,7 +65,6 @@ lucide-react · Drizzle ORM · Neon Postgres · Zod · Sonner · `qrcode`.
 | `pnpm db:migrate` | Apply migrations to `DATABASE_URL` |
 | `pnpm db:push` | Push schema directly (dev convenience) |
 | `pnpm db:studio` | Drizzle Studio |
-| `pnpm seed` | Register a bot from `SEED_BOT_*` |
 
 ## Screens
 - **Fleet** (`/`) — bot cards with live Postgres/Redis health + lifetime totals; connect/edit/remove bots.
