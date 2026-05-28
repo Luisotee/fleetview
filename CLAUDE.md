@@ -1,1 +1,156 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
 @AGENTS.md
+
+> The import above is load-bearing: this repo runs a Next.js version with breaking
+> changes from training data. Before writing code that touches the App Router,
+> Server Actions, `params`/`searchParams`, fetching/caching, or config, read the
+> relevant guide under `node_modules/next/dist/docs/`. For any other library
+> (Drizzle, shadcn/Base UI, Zod, qrcode), pull current docs via the **context7**
+> MCP (`resolve-library-id` → `query-docs`) rather than relying on memory.
+
+## What this is
+
+FleetView is an internal control plane for a fleet of independently-deployed
+chat-agent bots (WhatsApp/Telegram AI assistants). Each bot is a separate
+deployment exposing an identical authenticated `/admin/*` HTTP contract. FleetView
+keeps an encrypted **registry** of bots (name, base URL, API key, channels) in
+Postgres and talks to each bot **server-side** to render health, conversations,
+knowledge base, prompt, and runtime settings, and to drive WhatsApp pairing.
+
+There is **no dashboard auth yet** (intentional — internal use; Better Auth lands
+later). The only seam for it is `lib/current-user.ts`, a stub returning a fixed
+user/org used for the audit-log actor and the top bar. Do not scatter
+"current user" assumptions elsewhere.
+
+## Backend contract source of truth
+
+The bots are the **ai-boilerplate** project at `/home/ubuntu/projects/ai-boilerplate`.
+Consult it whenever changing the bot-API layer — our Zod schemas must mirror its
+serializers. Key files under `packages/ai-api/src/ai_api/`:
+`routes/admin.py` (the `/admin/*` endpoints), `routes/health.py`,
+`routes/knowledge_base.py`, `schemas.py` (response shapes), and
+`runtime_config.py` (the settings **REGISTRY** — authoritative for setting keys,
+types, `hot`/`secret`/`choices`). See also its own `CLAUDE.md`. Note real
+deployments can drift from this (e.g. health lives on `/health`, not
+`/health/ready`) — verify against the live bot and keep the boundary lenient where
+needed.
+
+## Commands
+
+```bash
+pnpm dev            # dev server (Turbopack)
+pnpm build          # production build — must pass; treat as the integration gate
+pnpm lint           # eslint
+pnpm exec tsc --noEmit   # typecheck (strict, no `any`); run after touching lib/*
+
+pnpm db:generate    # regenerate SQL migrations from lib/db/schema.ts
+pnpm db:migrate     # apply drizzle/*.sql to DATABASE_URL (Neon)
+pnpm db:push        # push schema directly (dev convenience)
+pnpm db:studio      # Drizzle Studio
+```
+
+There is **no test runner configured**. The verification gates are `tsc --noEmit`,
+`pnpm lint`, and `pnpm build`. Drizzle config (`drizzle.config.ts`) loads
+`.env.local` via dotenv.
+
+Required env (server-side only, never `NEXT_PUBLIC_*`): `DATABASE_URL` (Neon) and
+`FLEETVIEW_MASTER_KEY` (base64 32-byte AES key). Bots are added through the UI
+(**Connect bot**), not via a seed script.
+
+## The security invariant (this drives the architecture)
+
+A bot's `X-API-Key` and the WhatsApp QR pairing payload must **never reach the
+browser**. This is non-negotiable and explains the whole module layout:
+
+- Every module that can see a decrypted key or call `/admin/*` starts with
+  `import "server-only"`: `lib/db/*`, `lib/crypto.ts`, `lib/bot-api/*`,
+  `lib/registry.ts`, `lib/fleet.ts`, `lib/current-user.ts`, `lib/actions/*`.
+  These are reachable only from Server Components / Server Actions / Route Handlers.
+- Keys are encrypted at rest (AES-256-GCM, `lib/crypto.ts`); the DB stores only
+  `ciphertext` + `iv` + `authTag`. Decryption happens only inside server modules
+  via `getBotConnection(id)`.
+- Client-facing bot objects come from `toClientBot()` / the `Bot` type, which
+  carry **no** key material. Never pass a `BotConnection` (or any decrypted value)
+  into a client component's props.
+- The QR is fetched server-side and rendered to an **SVG** in
+  `app/api/bots/[botId]/connection/route.ts`; the raw pairing string is never
+  serialized to the client, logged, or put in a URL.
+
+When adding a feature, the test is: could a key/QR end up in client props, a URL,
+a log, or the client bundle? If yes, move that work server-side.
+
+## RSC client/server split — the easy mistake
+
+Client components (`"use client"`) **cannot** import runtime values from
+`server-only` modules — doing so fails the build. This already bit us once. The
+fix pattern is in place: **`lib/bots-shared.ts`** holds client-safe constants and
+types (`CHANNELS`, `Channel`, `Bot`, `isChannel`, `hasBaileys`) with no
+`server-only` import; `lib/registry.ts` re-exports from it. Client components
+(forms, cards, admin actions) import from `@/lib/bots-shared`, never from
+`@/lib/registry`. Keep new shared constants/types there, not in the server modules.
+
+## Bot-API boundary layer (`lib/bot-api/`)
+
+All outbound bot calls funnel through here and every response is validated at the
+boundary — we never trust the wire shape.
+
+- `schemas.ts` — Zod schemas mirroring the bot contract. **Data endpoints are
+  strict; health is intentionally lenient** (see below), because health is a
+  best-effort signal and deployments drift.
+- `client.ts` — `botFetch` (raw `Response`, injects `X-API-Key` unless
+  `authExempt`, `AbortController` timeout, `cache: "no-store"`; throws
+  `BotUnreachableError` only on transport/timeout) and `botFetchJson`
+  (status check + `safeParse` → throws `BotApiError` / `BotContractError`).
+  `tryBot(fn)` wraps a call into a `Result` so pages render graceful
+  unreachable/contract/HTTP states instead of crashing — **use it for reads in
+  Server Components**; let Server Actions throw and surface errors via
+  `useActionState`.
+- `index.ts` — typed per-endpoint functions.
+
+**Health is deployment-variant-tolerant** (`getHealth`): it tries `/health`
+first, falls back to `/health/ready`, and accepts the db key as `postgres` *or*
+`database` and check values as string *or* boolean. A genuinely unreachable bot
+makes `botFetch` throw (→ "Unreachable"); a reachable bot reporting no checks
+renders as degraded. If you hit a real bot whose contract differs, prefer
+widening the schema/normalizer here (with a comment) over loosening the strict
+data schemas.
+
+## Data & registry
+
+- `lib/db/index.ts` exposes `db` as a **lazy Proxy** so `next build` doesn't need
+  `DATABASE_URL` at import time — it initializes (and throws if unset) on first
+  use. `lib/db/schema.ts` defines `bots` + `auditLog`.
+- `lib/registry.ts` is the CRUD service: `listBots`/`getBot` (client-safe shapes),
+  `getBotConnection` (decrypts the key — server only), `createBot`/`updateBot`
+  (re-encrypts when a new key is supplied)/`deleteBot`, and `writeAudit`.
+- `lib/actions/*` are the `"use server"` entry points (bots, prompt, settings, kb,
+  conversations). Each validates input with Zod, calls `lib/bot-api`, writes an
+  audit row, and `revalidatePath(...)`. Audit `meta` must never contain a key.
+
+## Routes & UI conventions
+
+- `app/page.tsx` — Fleet (force-dynamic). `app/bots/[botId]/layout.tsx` is the
+  detail shell; tabs are nested routes (`page.tsx`, `connection/`, `conversations/`,
+  `knowledge/`, `prompt/`, `settings/`). The Connection tab only renders for bots
+  with a Baileys WhatsApp channel (`hasBaileys`).
+- Next 16: route `params` is a **Promise** — `await` it. Pages doing live bot
+  reads use `export const dynamic = "force-dynamic"`.
+- shadcn here is the **base-nova** style → built on **Base UI** (`@base-ui/react`),
+  **not Radix**. Components use `data-open`/`data-closed`, `onOpenChange`,
+  `onCheckedChange`. `components/ui/*` are the generated primitives; the bespoke
+  design system lives in `components/primitives.tsx`, `button.tsx`, `modal.tsx`,
+  `icon.tsx`, and the CSS tokens/utility classes in `app/globals.css` (dark-only).
+- Settings UI is **data-driven** from `/admin/settings`: control type follows the
+  setting's `type`; `hot:false` → read-only "Needs redeploy"; `secret:true` →
+  masked read-only; `source==="override"` → per-row Reset (a DELETE, applied
+  immediately), Global Save batches via PATCH.
+
+## Deliberately out of scope
+
+Don't build these (explicitly excluded): uptime %, timeseries/sparklines,
+incidents, latency graphs; unread badges, media markers/sizes on transcripts;
+pages-per-doc / processing %; runtime model/temperature/token pickers; logout,
+force-new-QR, multi-device pairing, unlink/simulate; export/reindex/download.
