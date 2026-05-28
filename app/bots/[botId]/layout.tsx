@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
 
+import { BotTabBar } from "@/components/bot/bot-tab-bar";
+import { MobileBotBar } from "@/components/bot/mobile-bot-bar";
 import { TabNav, type TabDef } from "@/components/bot/tab-nav";
 import { BotAvatar, ChannelPill, StatusBadge, type Status } from "@/components/primitives";
 import { getHealth, tryBot } from "@/lib/bot-api";
@@ -27,45 +29,56 @@ export default async function BotLayout({
   }
 
   const tabs: TabDef[] = [
-    { segment: "", label: "Overview", icon: "activity" },
-    ...(hasBaileys(bot) ? [{ segment: "connection", label: "Connection", icon: "whatsapp" }] : []),
-    { segment: "conversations", label: "Conversations", icon: "message" },
-    { segment: "knowledge", label: "Knowledge Base", icon: "fileText" },
-    { segment: "prompt", label: "Prompt", icon: "command" },
-    { segment: "settings", label: "Settings", icon: "settings" },
+    { segment: "", label: "Overview", icon: "activity", shortLabel: "Overview" },
+    ...(hasBaileys(bot)
+      ? [{ segment: "connection", label: "Connection", icon: "whatsapp", shortLabel: "Link" }]
+      : []),
+    { segment: "conversations", label: "Conversations", icon: "message", shortLabel: "Chats" },
+    { segment: "knowledge", label: "Knowledge Base", icon: "fileText", shortLabel: "KB" },
+    { segment: "prompt", label: "Prompt", icon: "command", shortLabel: "Prompt" },
+    { segment: "settings", label: "Settings", icon: "settings", shortLabel: "Settings" },
   ];
 
   return (
     <div className="flex h-full flex-col">
-      <div className="px-6 pb-0 pt-5">
-        <div className="flex items-start gap-4">
-          <BotAvatar name={bot.name} color={bot.avatarColor} size={48} ring />
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="text-[22px] font-semibold tracking-tight">{bot.name}</h1>
-              <StatusBadge status={status} />
-            </div>
-            {bot.description && (
-              <div className="mt-1 max-w-2xl text-[13px] text-[var(--fg-2)]">{bot.description}</div>
-            )}
-            <div className="mt-2.5 flex flex-wrap items-center gap-2">
-              {bot.channels.map((c) => (
-                <ChannelPill key={c} channel={c} />
-              ))}
-              <span className="font-mono text-[11.5px] text-[var(--fg-3)]">{bot.baseUrl}</span>
+      {/* Phones: compact app bar with back chevron. Desktop chrome is hidden below. */}
+      <MobileBotBar bot={bot} status={status} />
+
+      {/* Desktop chrome: big header (scrolls away) + sticky tab rail. Hidden on phones. */}
+      <div className="hidden md:block">
+        <div className="px-6 pb-0 pt-5">
+          <div className="flex items-start gap-4">
+            <BotAvatar name={bot.name} color={bot.avatarColor} size={48} ring />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-3">
+                <h1 className="text-[22px] font-semibold tracking-tight">{bot.name}</h1>
+                <StatusBadge status={status} />
+              </div>
+              {bot.description && (
+                <div className="mt-1 max-w-2xl text-[13px] text-[var(--fg-2)]">{bot.description}</div>
+              )}
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                {bot.channels.map((c) => (
+                  <ChannelPill key={c} channel={c} />
+                ))}
+                <span className="font-mono text-[11.5px] text-[var(--fg-3)]">{bot.baseUrl}</span>
+              </div>
             </div>
           </div>
         </div>
-      </div>
 
-      <div
-        className="hairline-b sticky top-0 z-10 px-6 pt-4"
-        style={{ background: "rgba(8,9,11,0.85)", backdropFilter: "blur(10px)" }}
-      >
-        <TabNav botId={bot.id} tabs={tabs} />
+        <div
+          className="hairline-b sticky top-0 z-10 px-6 pt-4"
+          style={{ background: "rgba(8,9,11,0.85)", backdropFilter: "blur(10px)" }}
+        >
+          <TabNav botId={bot.id} tabs={tabs} />
+        </div>
       </div>
 
       <div>{children}</div>
+
+      {/* Phones: bottom tab bar (pinned). Hidden on desktop. */}
+      <BotTabBar botId={bot.id} tabs={tabs} />
     </div>
   );
 }

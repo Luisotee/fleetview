@@ -23,21 +23,39 @@ function FleetSummaryBar({ summary }: { summary: ReturnType<typeof summarize> })
     { label: "KB documents", value: summary.docs.toLocaleString(), sub: "indexed" },
   ];
   return (
-    <div className="card overflow-hidden">
-      <div className="grid grid-cols-1 divide-y divide-[var(--line)] md:grid-cols-4 md:divide-x md:divide-y-0">
+    <>
+      {/* Phones: 2×2 tile grid (gapped tiles; `divide` doesn't render cleanly on a 2-col grid). */}
+      <div className="grid grid-cols-2 gap-2 md:hidden">
         {items.map((it) => (
-          <div key={it.label} className="px-5 py-4">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--fg-3)]">
+          <div key={it.label} className="card px-4 py-3">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--fg-3)]">
               {it.label}
             </div>
-            <div className="mt-1.5 font-mono text-[26px] font-semibold tracking-tight tabular-nums">
+            <div className="mt-1 font-mono text-[22px] font-semibold tracking-tight tabular-nums">
               {it.value}
             </div>
-            <div className="mt-1 text-[12px] text-[var(--fg-2)]">{it.sub}</div>
+            <div className="mt-0.5 truncate text-[11px] text-[var(--fg-2)]">{it.sub}</div>
           </div>
         ))}
       </div>
-    </div>
+
+      {/* Desktop: single card with vertical dividers. */}
+      <div className="card hidden overflow-hidden md:block">
+        <div className="grid grid-cols-4 divide-x divide-[var(--line)]">
+          {items.map((it) => (
+            <div key={it.label} className="px-5 py-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--fg-3)]">
+                {it.label}
+              </div>
+              <div className="mt-1.5 font-mono text-[26px] font-semibold tracking-tight tabular-nums">
+                {it.value}
+              </div>
+              <div className="mt-1 text-[12px] text-[var(--fg-2)]">{it.sub}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -46,7 +64,7 @@ export default async function FleetPage() {
   const summary = summarize(views);
 
   return (
-    <div className="mx-auto max-w-[1600px] px-8 pb-12 pt-6">
+    <div className="mx-auto max-w-[1600px] px-4 pb-12 pt-6 md:px-8">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--fg-3)]">

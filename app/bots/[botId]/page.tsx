@@ -4,11 +4,37 @@ import type { ReactNode } from "react";
 import { ApiErrorCard } from "@/components/bot/api-error";
 import { BotAdminActions } from "@/components/bot/bot-admin-actions";
 import { Icon } from "@/components/icon";
-import { Badge, ChannelPill, KPI, STATUS_META } from "@/components/primitives";
+import {
+  Badge,
+  BotAvatar,
+  ChannelPill,
+  KPI,
+  STATUS_META,
+  StatusBadge,
+  type Status,
+} from "@/components/primitives";
 import { getHealth, getOverview, tryBot, type DepState } from "@/lib/bot-api";
 import { getBot, getBotConnection } from "@/lib/registry";
 
 export const dynamic = "force-dynamic";
+
+/** Compact number for the phone KPI tiles (full numbers overflow ~104px cells). */
+function abbrev(n: number): string {
+  if (n < 1000) return n.toLocaleString();
+  if (n < 1_000_000) return `${(n / 1000).toFixed(1)}k`;
+  return `${(n / 1_000_000).toFixed(1)}M`;
+}
+
+/** Phone-only KPI tile — denser than the desktop {@link KPI} card. */
+function MiniTile({ label, value, sub }: { label: string; value: string; sub: string }) {
+  return (
+    <div className="card px-3 py-2.5">
+      <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--fg-3)]">{label}</div>
+      <div className="mt-0.5 font-mono text-[18px] font-semibold tabular-nums tracking-tight">{value}</div>
+      <div className="mt-0.5 truncate text-[10px] text-[var(--fg-3)]">{sub}</div>
+    </div>
+  );
+}
 
 function DepRow({ name, state, hint }: { name: string; state: DepState; hint: string }) {
   const ok = state === "ok";
@@ -79,11 +105,48 @@ export default async function OverviewPage({ params }: { params: Promise<{ botId
   const failing = checks
     ? (["postgres", "redis"] as const).filter((k) => checks[k] !== "ok")
     : ["postgres", "redis"];
+  const status: Status = health?.ok ? health.data.status : "down";
 
   return (
-    <div className="mx-auto max-w-[1400px] px-6 py-6">
-      {/* Lifetime totals */}
-      <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+    <div className="mx-auto max-w-[1400px] px-4 pb-24 pt-6 md:px-6 md:pb-6">
+      {/* Phones: identity hero — desktop renders this in the bot layout header. */}
+      <div className="mb-5 flex items-start gap-3 md:hidden">
+        <BotAvatar name={bot.name} color={bot.avatarColor} size={56} ring />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-[20px] font-semibold tracking-tight">{bot.name}</h1>
+            <StatusBadge status={status} />
+          </div>
+          {bot.description && (
+            <div className="mt-1 text-[12.5px] leading-snug text-[var(--fg-2)]">{bot.description}</div>
+          )}
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            {bot.channels.map((c) => (
+              <ChannelPill key={c} channel={c} />
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Lifetime totals — compact 3-up tiles on phones, full KPI cards on desktop. */}
+      <div className="mb-4 grid grid-cols-3 gap-2 md:hidden">
+        <MiniTile
+          label="Users"
+          value={overview?.ok ? overview.data.users.toLocaleString() : "—"}
+          sub="lifetime"
+        />
+        <MiniTile
+          label="Msgs"
+          value={overview?.ok ? abbrev(overview.data.messages) : "—"}
+          sub="user + bot"
+        />
+        <MiniTile
+          label="KB"
+          value={overview?.ok ? overview.data.knowledge_base_documents.toLocaleString() : "—"}
+          sub="indexed"
+        />
+      </div>
+      <div className="mb-5 hidden grid-cols-3 gap-3 md:grid">
         <KPI
           label="Total users"
           value={overview?.ok ? overview.data.users.toLocaleString() : "—"}

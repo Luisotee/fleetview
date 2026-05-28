@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 
 import { TopBar } from "@/components/top-bar";
@@ -13,6 +13,13 @@ const jetbrains = JetBrains_Mono({ variable: "--font-jetbrains", subsets: ["lati
 export const metadata: Metadata = {
   title: "FleetView — AI bot control plane",
   description: "Internal dashboard for managing a fleet of deployed chat-agent bots.",
+};
+
+// Dark theme colour + cover the safe areas (iOS notch / home indicator) so the
+// mobile chrome can pad against env(safe-area-inset-*). Server-only export.
+export const viewport: Viewport = {
+  themeColor: "#08090b",
+  viewportFit: "cover",
 };
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

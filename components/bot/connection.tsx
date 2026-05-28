@@ -64,7 +64,7 @@ export function Connection({
   const pill = PILL[state.status] ?? PILL.unavailable;
 
   return (
-    <div className="mx-auto max-w-[1100px] px-6 py-6">
+    <div className="mx-auto max-w-[1100px] px-4 pb-24 pt-6 md:px-6 md:pb-6">
       <div className="card overflow-hidden">
         <div className="hairline-b flex flex-wrap items-center justify-between gap-3 px-5 py-4">
           <div className="flex min-w-0 items-center gap-3">
@@ -138,7 +138,7 @@ function QrPanel({ state }: { state: ConnState }) {
   const expiresIn = Math.max(0, 20 - age);
 
   return (
-    <div className="grid grid-cols-1 items-center gap-6 p-6 md:grid-cols-[auto_1fr]">
+    <div className="grid grid-cols-1 items-center gap-6 p-4 md:grid-cols-[auto_1fr] md:p-6">
       <div
         className="relative justify-self-center rounded-2xl bg-white p-3 shadow-2xl md:justify-self-start"
         style={{ width: 246, height: 246 }}

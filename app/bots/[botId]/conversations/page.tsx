@@ -19,7 +19,7 @@ export default async function ConversationsPage({ params }: { params: Promise<{ 
 
   if (!result || !result.ok) {
     return (
-      <div className="px-6 py-6">
+      <div className="px-3 py-3 md:px-6 md:py-6">
         <ApiErrorCard
           title="Couldn't load conversations"
           error={result?.ok === false ? result.error : { kind: "unreachable", message: "Bot not found" }}
@@ -29,7 +29,7 @@ export default async function ConversationsPage({ params }: { params: Promise<{ 
   }
 
   return (
-    <div className="px-6 py-6">
+    <div className="px-3 py-3 md:px-6 md:py-6">
       <Conversations
         botId={botId}
         botName={bot.name}

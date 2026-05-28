@@ -51,7 +51,7 @@ export function PromptEditor({ botId, initial }: { botId: string; initial: Promp
   const lenDelta = stats.chars - server.default_length;
 
   return (
-    <div className="mx-auto max-w-[1500px] px-6 py-6">
+    <div className="mx-auto max-w-[1500px] px-4 pb-24 pt-6 md:px-6 md:pb-6">
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_320px]">
         <div className="card overflow-hidden">
           <div className="hairline-b flex flex-wrap items-center justify-between gap-3 px-5 py-3">
@@ -97,8 +97,8 @@ export function PromptEditor({ botId, initial }: { botId: string; initial: Promp
               value={text}
               onChange={(e) => setText(e.target.value)}
               spellCheck={false}
-              className="resize-none border-none bg-transparent p-4 font-mono text-[#d6dbe6] outline-none"
-              style={{ minHeight: 520, lineHeight: 1.7, fontSize: 12.5 }}
+              className="min-h-[320px] resize-none border-none bg-transparent p-4 font-mono text-[#d6dbe6] outline-none md:min-h-[520px]"
+              style={{ lineHeight: 1.7, fontSize: 12.5 }}
             />
           </div>
 
