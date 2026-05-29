@@ -1,3 +1,5 @@
+import { getFormatter, getTranslations } from "next-intl/server";
+
 import { AddBotCard, ConnectBotButton } from "@/components/fleet/add-bot";
 import { BotCard } from "@/components/fleet/bot-card";
 import { RefreshButton } from "@/components/fleet/refresh-button";
@@ -7,21 +9,9 @@ import { getFleetViews, summarize } from "@/lib/fleet";
 // Always reflect live registry + health on load.
 export const dynamic = "force-dynamic";
 
-function FleetSummaryBar({ summary }: { summary: ReturnType<typeof summarize> }) {
-  const items = [
-    {
-      label: "Bots",
-      value: summary.total.toString(),
-      sub: `${summary.healthy} healthy · ${summary.degraded} degraded · ${summary.down} down`,
-    },
-    { label: "Total users", value: summary.users.toLocaleString(), sub: "across all bots" },
-    {
-      label: "Total messages",
-      value: summary.messages.toLocaleString(),
-      sub: "lifetime · user + assistant",
-    },
-    { label: "KB documents", value: summary.docs.toLocaleString(), sub: "indexed" },
-  ];
+type SummaryItem = { label: string; value: string; sub: string };
+
+function FleetSummaryBar({ items }: { items: SummaryItem[] }) {
   return (
     <>
       {/* Phones: 2×2 tile grid (gapped tiles; `divide` doesn't render cleanly on a 2-col grid). */}
@@ -60,20 +50,34 @@ function FleetSummaryBar({ summary }: { summary: ReturnType<typeof summarize> })
 }
 
 export default async function FleetPage() {
-  const views = await getFleetViews();
+  const [views, t, ts, f] = await Promise.all([
+    getFleetViews(),
+    getTranslations("Fleet"),
+    getTranslations("FleetSummary"),
+    getFormatter(),
+  ]);
   const summary = summarize(views);
+
+  const items: SummaryItem[] = [
+    {
+      label: ts("bots"),
+      value: f.number(summary.total),
+      sub: ts("health", { healthy: summary.healthy, degraded: summary.degraded, down: summary.down }),
+    },
+    { label: ts("totalUsers"), value: f.number(summary.users), sub: ts("acrossAllBots") },
+    { label: ts("totalMessages"), value: f.number(summary.messages), sub: ts("messagesSub") },
+    { label: ts("kbDocuments"), value: f.number(summary.docs), sub: ts("indexed") },
+  ];
 
   return (
     <div className="mx-auto max-w-[1600px] px-4 pb-12 pt-6 md:px-8">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--fg-3)]">
-            Fleet
+            {t("eyebrow")}
           </div>
-          <h1 className="text-[26px] font-semibold tracking-tight">Overview</h1>
-          <p className="mt-1 text-[13px] text-[var(--fg-2)]">
-            All bots, live. Health is point-in-time (Postgres + Redis).
-          </p>
+          <h1 className="text-[26px] font-semibold tracking-tight">{t("title")}</h1>
+          <p className="mt-1 text-[13px] text-[var(--fg-2)]">{t("subtitle")}</p>
         </div>
         <div className="flex items-center gap-2">
           <RefreshButton />
@@ -81,17 +85,17 @@ export default async function FleetPage() {
         </div>
       </div>
 
-      <FleetSummaryBar summary={summary} />
+      <FleetSummaryBar items={items} />
 
       <div className="mt-8">
-        <SectionTitle eyebrow="Bots">{views.length} connected</SectionTitle>
+        <SectionTitle eyebrow={t("bots")}>{t("connected", { count: views.length })}</SectionTitle>
 
         {views.length === 0 ? (
           <div className="card">
             <EmptyState
               icon="fleet"
-              title="No bots connected yet"
-              hint="Connect a deployed WhatsApp/Telegram assistant to start monitoring it."
+              title={t("emptyTitle")}
+              hint={t("emptyHint")}
               action={<ConnectBotButton />}
             />
           </div>

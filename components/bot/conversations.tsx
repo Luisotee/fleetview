@@ -1,5 +1,6 @@
 "use client";
 
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -17,24 +18,25 @@ function fmtJid(jid: string): string {
   return num.startsWith("tg:") ? num : `+${num}`;
 }
 
-function fmtTime(iso: string | null): string {
+function fmtTime(iso: string | null, locale: string): string {
   if (!iso) return "";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   const now = new Date();
   const sameDay = d.toDateString() === now.toDateString();
-  if (sameDay) return d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  if (sameDay) return d.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleDateString(locale, { month: "short", day: "numeric" });
 }
 
 function ConvTypeBadge({ type }: { type: "private" | "group" }) {
+  const t = useTranslations("Conversations");
   if (type === "group") {
     return (
       <span
         className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-medium"
         style={{ background: "rgba(176,107,255,0.10)", color: "#d4b5ff", border: "1px solid rgba(176,107,255,0.25)" }}
       >
-        <Icon name="users" size={10} /> Group
+        <Icon name="users" size={10} /> {t("typeGroup")}
       </span>
     );
   }
@@ -43,13 +45,15 @@ function ConvTypeBadge({ type }: { type: "private" | "group" }) {
       className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-medium"
       style={{ background: "rgba(255,255,255,0.04)", color: "var(--fg-2)", border: "1px solid var(--line)" }}
     >
-      <Icon name="user" size={10} /> Private
+      <Icon name="user" size={10} /> {t("typePrivate")}
     </span>
   );
 }
 
 function Bubble({ msg, botName, botColor, isGroup }: { msg: Message; botName: string; botColor: string; isGroup: boolean }) {
   const isBot = msg.role === "assistant";
+  const t = useTranslations("Conversations");
+  const locale = useLocale();
   return (
     <div className={`flex gap-3 ${isBot ? "flex-row-reverse" : ""}`}>
       {isBot && <BotAvatar name={botName} color={botColor} size={28} />}
@@ -60,10 +64,10 @@ function Bubble({ msg, botName, botColor, isGroup }: { msg: Message; botName: st
           ) : isGroup && msg.sender_name ? (
             <span className="font-semibold normal-case text-[var(--fg-2)]">{msg.sender_name}</span>
           ) : (
-            "User"
+            t("user")
           )}
           {" · "}
-          <span className="font-mono normal-case">{fmtTime(msg.timestamp)}</span>
+          <span className="font-mono normal-case">{fmtTime(msg.timestamp, locale)}</span>
         </div>
         <div
           className={`bubble whitespace-pre-wrap rounded-xl px-4 py-2.5 text-[13px] ${isBot ? "rounded-tr-sm" : "rounded-tl-sm"}`}
@@ -99,6 +103,10 @@ export function Conversations({
   const usersTotal = initial.total;
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [q, setQ] = useState("");
+  const t = useTranslations("Conversations");
+  const common = useTranslations("Common");
+  const f = useFormatter();
+  const locale = useLocale();
 
   // On phones the list and transcript are separate screens; `view` picks which
   // one is on top. At md+ both panels show together, so `view` is inert there.
@@ -185,23 +193,23 @@ export function Conversations({
         <div className="hairline-b flex flex-col gap-2.5 px-4 py-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <h2 className="text-[13.5px] font-semibold tracking-tight">Conversations</h2>
-              <span className="font-mono text-[11.5px] text-[var(--fg-3)]">{usersTotal.toLocaleString()}</span>
+              <h2 className="text-[13.5px] font-semibold tracking-tight">{t("title")}</h2>
+              <span className="font-mono text-[11.5px] text-[var(--fg-3)]">{f.number(usersTotal)}</span>
             </div>
-            <span className="text-[10.5px] uppercase tracking-wider text-[var(--fg-3)]">Read-only</span>
+            <span className="text-[10.5px] uppercase tracking-wider text-[var(--fg-3)]">{t("readOnly")}</span>
           </div>
           <div className="relative">
             <Icon name="search" size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--fg-3)]" />
             <input
               className="input w-full pl-9"
-              placeholder="Search name or JID…"
+              placeholder={t("searchPlaceholder")}
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
           </div>
         </div>
         <div className="scroll flex-1 overflow-y-auto">
-          {filtered.length === 0 && <EmptyState icon="search" title="No conversations" hint="Adjust your search query." />}
+          {filtered.length === 0 && <EmptyState icon="search" title={t("emptyTitle")} hint={t("emptyHint")} />}
           {filtered.map((c) => {
             const isActive = c.whatsapp_jid === activeJid;
             return (
@@ -212,14 +220,14 @@ export function Conversations({
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="truncate text-[13px] font-semibold">{c.name ?? fmtJid(c.whatsapp_jid)}</span>
-                  <span className="shrink-0 font-mono text-[11px] text-[var(--fg-3)]">{fmtTime(c.last_message_at)}</span>
+                  <span className="shrink-0 font-mono text-[11px] text-[var(--fg-3)]">{fmtTime(c.last_message_at, locale)}</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <ConvTypeBadge type={c.conversation_type} />
                   <span className="truncate font-mono text-[11px] text-[var(--fg-3)]">{fmtJid(c.whatsapp_jid)}</span>
                 </div>
                 <div className="mt-0.5 font-mono text-[11.5px] text-[var(--fg-3)]">
-                  {c.message_count.toLocaleString()} messages
+                  {t("messagesCount", { count: c.message_count })}
                 </div>
               </button>
             );
@@ -231,7 +239,7 @@ export function Conversations({
               className="flex w-full items-center justify-center gap-1.5 px-4 py-3 text-[12px] text-[var(--fg-2)] transition-colors hover:bg-[var(--bg-2)]/60 hover:text-[var(--fg-0)]"
             >
               <Icon name="chevronDown" size={12} />
-              {loadingUsers ? "Loading…" : `Load more · ${(usersTotal - users.length).toLocaleString()} remaining`}
+              {loadingUsers ? common("loading") : t("loadMore", { count: usersTotal - users.length })}
             </button>
           )}
         </div>
@@ -249,7 +257,7 @@ export function Conversations({
             <div className="flex min-w-0 items-center gap-3">
               <button
                 onClick={() => setView("list")}
-                aria-label="Back to conversations"
+                aria-label={t("backToConversations")}
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[var(--fg-1)] transition-colors hover:bg-[var(--bg-2)] hover:text-[var(--fg-0)] md:hidden"
                 style={{ border: "1px solid var(--line)" }}
               >
@@ -270,7 +278,7 @@ export function Conversations({
                   <ChannelPill channel={primaryChannel} />
                 </div>
                 <div className="truncate font-mono text-[12px] text-[var(--fg-3)]">
-                  {fmtJid(active.whatsapp_jid)} · {active.message_count.toLocaleString()} messages
+                  {fmtJid(active.whatsapp_jid)} · {t("messagesCount", { count: active.message_count })}
                 </div>
               </div>
             </div>
@@ -286,7 +294,7 @@ export function Conversations({
                   style={{ background: "var(--bg-2)", border: "1px solid var(--line)" }}
                 >
                   <Icon name="history" size={12} />
-                  {loadingMsgs ? "Loading…" : `Load earlier · ${olderRemaining.toLocaleString()} older`}
+                  {loadingMsgs ? common("loading") : t("loadEarlier", { count: olderRemaining })}
                 </button>
               </div>
             )}
@@ -297,7 +305,7 @@ export function Conversations({
             )}
             {!loadingMsgs && msgs.length === 0 && (
               <div className="flex justify-center py-12">
-                <EmptyState icon="message" title="No messages" hint="This conversation has no stored messages." />
+                <EmptyState icon="message" title={t("noMessagesTitle")} hint={t("noMessagesHint")} />
               </div>
             )}
             {msgs.map((m, i) => (
@@ -307,7 +315,7 @@ export function Conversations({
 
           <div className="hairline-t flex items-center gap-2 bg-[var(--bg-2)]/30 px-5 py-3 text-[11.5px] text-[var(--fg-3)]">
             <Icon name="eye" size={12} />
-            Read-only monitoring · replies cannot be sent from FleetView
+            {t("readOnlyFooter")}
           </div>
         </div>
       ) : (
@@ -317,7 +325,7 @@ export function Conversations({
             view === "list" && "max-md:hidden",
           )}
         >
-          <EmptyState icon="message" title="Select a conversation" hint="Pick a conversation from the list to view its transcript." />
+          <EmptyState icon="message" title={t("selectTitle")} hint={t("selectHint")} />
         </div>
       )}
     </div>

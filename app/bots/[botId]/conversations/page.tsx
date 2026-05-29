@@ -1,3 +1,4 @@
+import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 
 import { ApiErrorCard } from "@/components/bot/api-error";
@@ -18,10 +19,11 @@ export default async function ConversationsPage({ params }: { params: Promise<{ 
   const result = conn ? await tryBot(() => getUsers(conn, { limit: PAGE, offset: 0 })) : null;
 
   if (!result || !result.ok) {
+    const t = await getTranslations("Conversations");
     return (
       <div className="px-3 py-3 md:px-6 md:py-6">
         <ApiErrorCard
-          title="Couldn't load conversations"
+          title={t("loadError")}
           error={result?.ok === false ? result.error : { kind: "unreachable", message: "Bot not found" }}
         />
       </div>

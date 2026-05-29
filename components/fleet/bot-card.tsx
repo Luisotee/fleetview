@@ -1,3 +1,4 @@
+import { getFormatter, getTranslations } from "next-intl/server";
 import Link from "next/link";
 
 import { Icon } from "@/components/icon";
@@ -28,10 +29,15 @@ function Stat({ label, value }: { label: string; value: string | number }) {
   );
 }
 
-export function BotCard({ view, index = 0 }: { view: FleetBotView; index?: number }) {
+export async function BotCard({ view, index = 0 }: { view: FleetBotView; index?: number }) {
   const { bot, status, checks, overview } = view;
   const m = STATUS_META[status];
-  const num = (n: number | undefined) => (n === undefined ? "—" : n.toLocaleString());
+  const [t, c, f] = await Promise.all([
+    getTranslations("Fleet"),
+    getTranslations("Common"),
+    getFormatter(),
+  ]);
+  const num = (n: number | undefined) => (n === undefined ? "—" : f.number(n));
 
   return (
     <Link
@@ -54,7 +60,7 @@ export function BotCard({ view, index = 0 }: { view: FleetBotView; index?: numbe
               </div>
             </div>
           </div>
-          <StatusBadge status={status} />
+          <StatusBadge status={status} label={c(`status.${status}`)} />
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-1.5">
@@ -64,9 +70,9 @@ export function BotCard({ view, index = 0 }: { view: FleetBotView; index?: numbe
         </div>
 
         <div className="mt-5 grid grid-cols-3 gap-3">
-          <Stat label="Total users" value={num(overview?.users)} />
-          <Stat label="Total messages" value={num(overview?.messages)} />
-          <Stat label="KB docs" value={num(overview?.knowledge_base_documents)} />
+          <Stat label={t("cardUsers")} value={num(overview?.users)} />
+          <Stat label={t("cardMessages")} value={num(overview?.messages)} />
+          <Stat label={t("cardKbDocs")} value={num(overview?.knowledge_base_documents)} />
         </div>
 
         <div className="hairline-t mt-4 flex items-center justify-between pt-4">
@@ -78,7 +84,7 @@ export function BotCard({ view, index = 0 }: { view: FleetBotView; index?: numbe
               size={12}
               className="transition-transform duration-200 group-hover:translate-x-0.5"
             />{" "}
-            open
+            {t("open")}
           </span>
         </div>
       </div>

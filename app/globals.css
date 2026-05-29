@@ -40,7 +40,9 @@
   --secondary-foreground: var(--fg-0);
   --muted: var(--bg-2);
   --muted-foreground: var(--fg-2);
-  --accent: var(--bg-3);
+  /* Highlight surface for menus/selects. Must stay distinct from --popover (bg-3),
+     or hover/keyboard highlights are invisible (same color as the menu). */
+  --accent: #1e2430;
   --accent-foreground: var(--fg-0);
   --destructive: var(--bad);
   --border: var(--line);
@@ -62,7 +64,7 @@
   --secondary-foreground: var(--fg-0);
   --muted: var(--bg-2);
   --muted-foreground: var(--fg-2);
-  --accent: var(--bg-3);
+  --accent: #1e2430;
   --accent-foreground: var(--fg-0);
   --destructive: var(--bad);
   --border: var(--line);

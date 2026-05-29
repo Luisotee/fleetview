@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -15,15 +16,18 @@ export function BotAdminActions({ bot }: { bot: Bot }) {
   const [editOpen, setEditOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [pending, startTransition] = useTransition();
+  const t = useTranslations("BotDetail");
+  const common = useTranslations("Common");
+  const tErr = useTranslations("Errors");
 
   const onDelete = () => {
     startTransition(async () => {
       const res = await deleteBotAction(bot.id);
       if (res.ok) {
-        toast.success(`Removed "${bot.name}"`);
+        toast.success(t("removedToast", { name: bot.name }));
         router.push("/");
       } else {
-        toast.error(res.error ?? "Failed to delete bot");
+        toast.error(res.error ?? tErr("deleteFailed"));
         setConfirmDelete(false);
       }
     });
@@ -33,10 +37,10 @@ export function BotAdminActions({ bot }: { bot: Bot }) {
     <>
       <div className="flex items-center gap-2">
         <Button size="xs" variant="ghost" icon="edit" onClick={() => setEditOpen(true)}>
-          Edit / re-key
+          {t("editReKey")}
         </Button>
         <Button size="xs" variant="ghost" icon="trash" onClick={() => setConfirmDelete(true)}>
-          Remove
+          {t("remove")}
         </Button>
       </div>
 
@@ -45,22 +49,23 @@ export function BotAdminActions({ bot }: { bot: Bot }) {
       <Modal
         open={confirmDelete}
         onClose={() => setConfirmDelete(false)}
-        title="Remove bot from fleet"
+        title={t("removeBotTitle")}
         footer={
           <>
             <Button variant="ghost" onClick={() => setConfirmDelete(false)} disabled={pending}>
-              Cancel
+              {common("cancel")}
             </Button>
             <Button variant="danger" icon="trash" onClick={onDelete} disabled={pending}>
-              {pending ? "Removing…" : "Remove bot"}
+              {pending ? common("removing") : t("removeBot")}
             </Button>
           </>
         }
       >
         <div className="text-[13px] leading-relaxed text-[var(--fg-1)]">
-          Remove <strong className="text-[var(--fg-0)]">{bot.name}</strong> from FleetView? This only
-          deletes the registry entry and its encrypted key here — the bot deployment itself is not
-          affected.
+          {t.rich("removeBotConfirm", {
+            name: bot.name,
+            strong: (chunks) => <strong className="text-[var(--fg-0)]">{chunks}</strong>,
+          })}
         </div>
       </Modal>
     </>

@@ -1,5 +1,6 @@
 "use server";
 
+import { getTranslations } from "next-intl/server";
 import { revalidatePath } from "next/cache";
 
 import { deletePrompt, getBotConnectionOr404, putPrompt, toFailure, type Prompt } from "./_shared";
@@ -9,7 +10,10 @@ import { writeAudit } from "@/lib/registry";
 export type PromptResult = { ok: true; prompt: Prompt } | { ok: false; error: string };
 
 export async function savePromptAction(botId: string, content: string): Promise<PromptResult> {
-  if (!content.trim()) return { ok: false, error: "Prompt content cannot be empty" };
+  if (!content.trim()) {
+    const t = await getTranslations("Errors");
+    return { ok: false, error: t("promptEmpty") };
+  }
   try {
     const conn = await getBotConnectionOr404(botId);
     const prompt = await putPrompt(conn, content);

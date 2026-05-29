@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
+import { NextIntlClientProvider } from "next-intl";
+import { getLocale } from "next-intl/server";
 
 import { TopBar } from "@/components/top-bar";
 import { Toaster } from "@/components/ui/sonner";
@@ -23,15 +25,17 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  const user = await getCurrentUser();
+  const [user, locale] = await Promise.all([getCurrentUser(), getLocale()]);
   return (
-    <html lang="en" className={`${inter.variable} ${jetbrains.variable} dark h-full`}>
+    <html lang={locale} className={`${inter.variable} ${jetbrains.variable} dark h-full`}>
       <body className="h-full antialiased">
-        <div className="ambient-bg flex h-full w-full flex-col">
-          <TopBar user={{ name: user.name, email: user.email, role: user.role }} />
-          <main className="scroll min-h-0 flex-1 overflow-y-auto">{children}</main>
-        </div>
-        <Toaster position="top-right" theme="dark" />
+        <NextIntlClientProvider>
+          <div className="ambient-bg flex h-full w-full flex-col">
+            <TopBar user={{ name: user.name, email: user.email, role: user.role }} />
+            <main className="scroll min-h-0 flex-1 overflow-y-auto">{children}</main>
+          </div>
+          <Toaster position="top-right" theme="dark" />
+        </NextIntlClientProvider>
       </body>
     </html>
   );

@@ -1,5 +1,6 @@
 "use server";
 
+import { getTranslations } from "next-intl/server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -16,15 +17,27 @@ import {
 
 export type ActionState = { ok: boolean; error?: string };
 
+// Translations resolver for the "Errors" namespace, used to localize the
+// user-facing error strings these actions return.
+type ErrorT = Awaited<ReturnType<typeof getTranslations<"Errors">>>;
+
 const channelSchema = z.enum(CHANNELS);
 
+// Zod messages hold the translation *key* (under the "Errors" namespace); the
+// action resolves it with getTranslations once we know the request locale.
 const baseSchema = z.object({
-  name: z.string().trim().min(1, "Name is required"),
-  baseUrl: z.string().trim().url("Base URL must be a valid URL (https://…)"),
-  channels: z.array(channelSchema).min(1, "Select at least one channel"),
+  name: z.string().trim().min(1, "nameRequired"),
+  baseUrl: z.string().trim().url("baseUrlInvalid"),
+  channels: z.array(channelSchema).min(1, "channelRequired"),
   avatarColor: z.string().trim().optional(),
   description: z.string().trim().optional(),
 });
+
+/** Resolve the first Zod issue's message (a key) to a localized string. */
+function firstError(t: ErrorT, parsed: z.ZodError): string {
+  const key = parsed.issues[0]?.message ?? "invalidInput";
+  return t(key as Parameters<ErrorT>[0]);
+}
 
 function parseForm(formData: FormData) {
   return {
@@ -38,13 +51,14 @@ function parseForm(formData: FormData) {
 }
 
 export async function createBotAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const t = await getTranslations("Errors");
   const raw = parseForm(formData);
   const parsed = baseSchema.safeParse(raw);
   if (!parsed.success) {
-    return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
+    return { ok: false, error: firstError(t, parsed.error) };
   }
   if (!raw.apiKey.trim()) {
-    return { ok: false, error: "API key is required" };
+    return { ok: false, error: t("apiKeyRequired") };
   }
 
   try {
@@ -67,18 +81,19 @@ export async function createBotAction(_prev: ActionState, formData: FormData): P
     revalidatePath("/");
     return { ok: true };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Failed to create bot" };
+    return { ok: false, error: err instanceof Error ? err.message : t("createFailed") };
   }
 }
 
 export async function updateBotAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const t = await getTranslations("Errors");
   const id = String(formData.get("id") ?? "");
-  if (!id) return { ok: false, error: "Missing bot id" };
+  if (!id) return { ok: false, error: t("missingBotId") };
 
   const raw = parseForm(formData);
   const parsed = baseSchema.safeParse(raw);
   if (!parsed.success) {
-    return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
+    return { ok: false, error: firstError(t, parsed.error) };
   }
 
   try {
@@ -92,7 +107,7 @@ export async function updateBotAction(_prev: ActionState, formData: FormData): P
       description: parsed.data.description ?? null,
       apiKey: reKeyed ? raw.apiKey.trim() : undefined,
     });
-    if (!bot) return { ok: false, error: "Bot not found" };
+    if (!bot) return { ok: false, error: t("botNotFound") };
     await writeAudit({
       botId: bot.id,
       actor: user.email,
@@ -103,12 +118,13 @@ export async function updateBotAction(_prev: ActionState, formData: FormData): P
     revalidatePath(`/bots/${id}`);
     return { ok: true };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Failed to update bot" };
+    return { ok: false, error: err instanceof Error ? err.message : t("updateFailed") };
   }
 }
 
 export async function deleteBotAction(id: string): Promise<ActionState> {
-  if (!id) return { ok: false, error: "Missing bot id" };
+  const t = await getTranslations("Errors");
+  if (!id) return { ok: false, error: t("missingBotId") };
   try {
     const user = await getCurrentUser();
     const bot = await getBot(id);
@@ -122,6 +138,6 @@ export async function deleteBotAction(id: string): Promise<ActionState> {
     revalidatePath("/");
     return { ok: true };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Failed to delete bot" };
+    return { ok: false, error: err instanceof Error ? err.message : t("deleteFailed") };
   }
 }

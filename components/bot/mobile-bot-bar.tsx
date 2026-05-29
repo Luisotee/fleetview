@@ -1,3 +1,4 @@
+import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -12,7 +13,8 @@ import type { Bot } from "@/lib/bots-shared";
  * scrolls (the design's `MAppBar`). Pads against the iOS notch via safe-area.
  * `statusSlot` is the live status badge, streamed via <Suspense> from the layout.
  */
-export function MobileBotBar({ bot, statusSlot }: { bot: Bot; statusSlot?: ReactNode }) {
+export async function MobileBotBar({ bot, statusSlot }: { bot: Bot; statusSlot?: ReactNode }) {
+  const t = await getTranslations("BotTabs");
   return (
     <div
       className="sticky top-0 z-30 md:hidden"
@@ -27,7 +29,7 @@ export function MobileBotBar({ bot, statusSlot }: { bot: Bot; statusSlot?: React
       <div className="flex items-center gap-2 px-3" style={{ height: 52 }}>
         <Link
           href="/"
-          aria-label="Back to fleet"
+          aria-label={t("backToFleet")}
           className="flex shrink-0 items-center justify-center rounded-[10px] transition-colors"
           style={{
             width: 36,
