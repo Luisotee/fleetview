@@ -51,10 +51,10 @@ function ConvTypeBadge({ type }: { type: "private" | "group" }) {
 function Bubble({ msg, botName, botColor, isGroup }: { msg: Message; botName: string; botColor: string; isGroup: boolean }) {
   const isBot = msg.role === "assistant";
   return (
-    <div className={`flex gap-3 ${isBot ? "" : "flex-row-reverse"}`}>
+    <div className={`flex gap-3 ${isBot ? "flex-row-reverse" : ""}`}>
       {isBot && <BotAvatar name={botName} color={botColor} size={28} />}
       <div className="max-w-[78%]">
-        <div className={`mb-1 text-[10.5px] uppercase tracking-wider text-[var(--fg-3)] ${isBot ? "" : "text-right"}`}>
+        <div className={`mb-1 text-[10.5px] uppercase tracking-wider text-[var(--fg-3)] ${isBot ? "text-right" : ""}`}>
           {isBot ? (
             botName
           ) : isGroup && msg.sender_name ? (
@@ -66,7 +66,7 @@ function Bubble({ msg, botName, botColor, isGroup }: { msg: Message; botName: st
           <span className="font-mono normal-case">{fmtTime(msg.timestamp)}</span>
         </div>
         <div
-          className={`bubble whitespace-pre-wrap rounded-xl px-4 py-2.5 text-[13px] ${isBot ? "rounded-tl-sm" : "rounded-tr-sm"}`}
+          className={`bubble whitespace-pre-wrap rounded-xl px-4 py-2.5 text-[13px] ${isBot ? "rounded-tr-sm" : "rounded-tl-sm"}`}
           style={
             isBot
               ? { background: "rgba(91,140,255,0.06)", border: "1px solid rgba(91,140,255,0.18)", color: "var(--fg-0)" }
