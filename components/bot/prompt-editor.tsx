@@ -13,6 +13,8 @@ export function PromptEditor({ botId, initial }: { botId: string; initial: Promp
   const [server, setServer] = useState<Prompt>(initial);
   const [text, setText] = useState(initial.content);
   const [pending, startTransition] = useTransition();
+  // Which action is in flight, so only the clicked button shows a spinner.
+  const [pendingAction, setPendingAction] = useState<"save" | "revert" | null>(null);
 
   const dirty = text !== server.content;
   const stats = useMemo(() => {
@@ -23,27 +25,37 @@ export function PromptEditor({ botId, initial }: { botId: string; initial: Promp
   }, [text]);
 
   const save = () => {
+    setPendingAction("save");
     startTransition(async () => {
-      const res = await savePromptAction(botId, text);
-      if (res.ok) {
-        setServer(res.prompt);
-        setText(res.prompt.content);
-        toast.success("Prompt saved — applies on the bot's next reply");
-      } else {
-        toast.error(res.error);
+      try {
+        const res = await savePromptAction(botId, text);
+        if (res.ok) {
+          setServer(res.prompt);
+          setText(res.prompt.content);
+          toast.success("Prompt saved — applies on the bot's next reply");
+        } else {
+          toast.error(res.error);
+        }
+      } finally {
+        setPendingAction(null);
       }
     });
   };
 
   const revert = () => {
+    setPendingAction("revert");
     startTransition(async () => {
-      const res = await revertPromptAction(botId);
-      if (res.ok) {
-        setServer(res.prompt);
-        setText(res.prompt.content);
-        toast.success("Reverted to the built-in default");
-      } else {
-        toast.error(res.error);
+      try {
+        const res = await revertPromptAction(botId);
+        if (res.ok) {
+          setServer(res.prompt);
+          setText(res.prompt.content);
+          toast.success("Reverted to the built-in default");
+        } else {
+          toast.error(res.error);
+        }
+      } finally {
+        setPendingAction(null);
       }
     });
   };
@@ -78,11 +90,19 @@ export function PromptEditor({ botId, initial }: { botId: string; initial: Promp
                 icon="refresh"
                 onClick={revert}
                 disabled={!server.is_overridden || pending}
+                loading={pending && pendingAction === "revert"}
               >
                 Revert to default
               </Button>
-              <Button size="sm" variant="primary" icon="save" onClick={save} disabled={!dirty || pending}>
-                {pending ? "Saving…" : "Save"}
+              <Button
+                size="sm"
+                variant="primary"
+                icon="save"
+                onClick={save}
+                disabled={!dirty || pending}
+                loading={pending && pendingAction === "save"}
+              >
+                {pending && pendingAction === "save" ? "Saving…" : "Save"}
               </Button>
             </div>
           </div>

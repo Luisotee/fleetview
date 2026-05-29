@@ -136,7 +136,7 @@ export function KnowledgeBase({
       <button
         onClick={onPick}
         disabled={uploading}
-        className="card w-full cursor-pointer text-left transition-all hover:border-[var(--line-2)]"
+        className={`card w-full cursor-pointer text-left ${uploading ? "" : "card-interactive"}`}
         style={{ borderStyle: "dashed" }}
       >
         <div className="flex items-center justify-between gap-4 p-4 md:gap-5 md:p-5">
@@ -281,7 +281,7 @@ export function KnowledgeBase({
             <Button variant="ghost" onClick={() => setPendingDelete(null)} disabled={deleting}>
               Cancel
             </Button>
-            <Button variant="danger" icon="trash" onClick={reallyDelete} disabled={deleting}>
+            <Button variant="danger" icon="trash" onClick={reallyDelete} loading={deleting}>
               {deleting ? "Removing…" : "Remove document"}
             </Button>
           </>

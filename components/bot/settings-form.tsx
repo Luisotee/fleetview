@@ -395,7 +395,7 @@ export function SettingsForm({ botId, initial }: { botId: string; initial: Setti
               <Button size="sm" variant="ghost" onClick={discard} disabled={saving}>
                 Discard
               </Button>
-              <Button size="sm" variant="primary" icon="save" onClick={save} disabled={saving}>
+              <Button size="sm" variant="primary" icon="save" onClick={save} loading={saving}>
                 {saving ? "Saving…" : "Save changes"}
               </Button>
             </div>

@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 
 import { BotTabBar } from "@/components/bot/bot-tab-bar";
 import { MobileBotBar } from "@/components/bot/mobile-bot-bar";
@@ -8,6 +9,21 @@ import { getHealth, tryBot } from "@/lib/bot-api";
 import { getBot, getBotConnection, hasBaileys } from "@/lib/registry";
 
 export const dynamic = "force-dynamic";
+
+/**
+ * Live health badge, streamed via <Suspense> so the layout shell + tab content paint
+ * immediately instead of blocking on the health check (up to 8s on a slow/cold bot).
+ * Server-only: the bot connection/key is resolved here and never reaches the client.
+ */
+async function LiveStatusBadge({ botId, compact = false }: { botId: string; compact?: boolean }) {
+  const conn = await getBotConnection(botId);
+  let status: Status = "down";
+  if (conn) {
+    const health = await tryBot(() => getHealth(conn));
+    if (health.ok) status = health.data.status;
+  }
+  return <StatusBadge status={status} compact={compact} />;
+}
 
 export default async function BotLayout({
   children,
@@ -19,14 +35,6 @@ export default async function BotLayout({
   const { botId } = await params;
   const bot = await getBot(botId);
   if (!bot) notFound();
-
-  // Lightweight status for the header (each tab fetches its own data below).
-  const conn = await getBotConnection(botId);
-  let status: Status = "down";
-  if (conn) {
-    const health = await tryBot(() => getHealth(conn));
-    if (health.ok) status = health.data.status;
-  }
 
   const tabs: TabDef[] = [
     { segment: "", label: "Overview", icon: "activity", shortLabel: "Overview" },
@@ -45,7 +53,14 @@ export default async function BotLayout({
     // full scroll instead of releasing once the column's box scrolls past.
     <div className="flex min-h-full flex-col">
       {/* Phones: compact app bar with back chevron. Desktop chrome is hidden below. */}
-      <MobileBotBar bot={bot} status={status} />
+      <MobileBotBar
+        bot={bot}
+        statusSlot={
+          <Suspense fallback={<StatusBadge status="processing" label="Checking…" compact />}>
+            <LiveStatusBadge botId={bot.id} compact />
+          </Suspense>
+        }
+      />
 
       {/* Desktop: big header (scrolls away). Hidden on phones. */}
       <div className="hidden px-6 pb-0 pt-5 md:block">
@@ -54,7 +69,9 @@ export default async function BotLayout({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="text-[22px] font-semibold tracking-tight">{bot.name}</h1>
-              <StatusBadge status={status} />
+              <Suspense fallback={<StatusBadge status="processing" label="Checking…" />}>
+                <LiveStatusBadge botId={bot.id} />
+              </Suspense>
             </div>
             {bot.description && (
               <div className="mt-1 max-w-2xl text-[13px] text-[var(--fg-2)]">{bot.description}</div>

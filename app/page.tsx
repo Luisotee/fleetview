@@ -97,10 +97,10 @@ export default async function FleetPage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {views.map((view) => (
-              <BotCard key={view.bot.id} view={view} />
+            {views.map((view, i) => (
+              <BotCard key={view.bot.id} view={view} index={i} />
             ))}
-            <AddBotCard />
+            <AddBotCard index={views.length} />
           </div>
         )}
       </div>

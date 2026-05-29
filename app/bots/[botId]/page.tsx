@@ -133,24 +133,30 @@ export default async function OverviewPage({ params }: { params: Promise<{ botId
         />
       </div>
       <div className="mb-5 hidden grid-cols-3 gap-3 md:grid">
-        <KPI
-          label="Total users"
-          value={overview?.ok ? overview.data.users.toLocaleString() : "—"}
-          sublabel="lifetime"
-          icon="users"
-        />
-        <KPI
-          label="Total messages"
-          value={overview?.ok ? overview.data.messages.toLocaleString() : "—"}
-          sublabel="user + assistant"
-          icon="message"
-        />
-        <KPI
-          label="Knowledge-base docs"
-          value={overview?.ok ? overview.data.knowledge_base_documents.toLocaleString() : "—"}
-          sublabel="indexed"
-          icon="fileText"
-        />
+        <div className="fade-rise" style={{ animationDelay: "0ms" }}>
+          <KPI
+            label="Total users"
+            value={overview?.ok ? overview.data.users.toLocaleString() : "—"}
+            sublabel="lifetime"
+            icon="users"
+          />
+        </div>
+        <div className="fade-rise" style={{ animationDelay: "45ms" }}>
+          <KPI
+            label="Total messages"
+            value={overview?.ok ? overview.data.messages.toLocaleString() : "—"}
+            sublabel="user + assistant"
+            icon="message"
+          />
+        </div>
+        <div className="fade-rise" style={{ animationDelay: "90ms" }}>
+          <KPI
+            label="Knowledge-base docs"
+            value={overview?.ok ? overview.data.knowledge_base_documents.toLocaleString() : "—"}
+            sublabel="indexed"
+            icon="fileText"
+          />
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">

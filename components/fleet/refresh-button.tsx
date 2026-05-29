@@ -14,7 +14,7 @@ export function RefreshButton() {
       variant="ghost"
       icon="refresh"
       onClick={() => startTransition(() => router.refresh())}
-      disabled={pending}
+      loading={pending}
     >
       {pending ? "Refreshing…" : "Refresh health"}
     </Button>
