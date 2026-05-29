@@ -264,7 +264,7 @@
     "resetToDefault": "Restablecer al predeterminado",
     "readOnlyNote": "cambiar mediante el entorno del despliegue — solo lectura aquí",
     "settingsCount": "{count, plural, one {# ajuste} other {# ajustes}}",
-    "pendingChangeLabel": "{count, plural, one {# cambio pendiente} other {# cambios pendientes}}",
+    "pendingChangeLabel": "{count, plural, one {cambio pendiente} other {cambios pendientes}}",
     "discard": "Descartar",
     "saveChanges": "Guardar cambios",
     "resetToast": "Se restableció \"{key}\" al predeterminado",

@@ -23,8 +23,9 @@ type ErrorT = Awaited<ReturnType<typeof getTranslations<"Errors">>>;
 
 const channelSchema = z.enum(CHANNELS);
 
-// Zod messages hold the translation *key* (under the "Errors" namespace); the
-// action resolves it with getTranslations once we know the request locale.
+// Every Zod `.message` in this file MUST be a key under the "Errors" namespace:
+// it is passed straight to `t()` (see firstError), so a free-text message would
+// render as a missing key. The action resolves the key once it knows the locale.
 const baseSchema = z.object({
   name: z.string().trim().min(1, "nameRequired"),
   baseUrl: z.string().trim().url("baseUrlInvalid"),

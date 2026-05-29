@@ -14,7 +14,8 @@ function negotiate(acceptLanguage: string | null): Locale {
     .split(",")
     .map((part) => {
       const [tag, q] = part.trim().split(";q=");
-      return { base: tag.split("-")[0].toLowerCase(), q: q ? Number(q) : 1 };
+      // No ";q=" → implicit 1; a malformed q (NaN) sinks to 0 rather than poisoning the sort.
+      return { base: tag.split("-")[0].toLowerCase(), q: q ? Number(q) || 0 : 1 };
     })
     .sort((a, b) => b.q - a.q);
   for (const { base } of ranked) {
