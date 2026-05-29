@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { Button } from "@/components/button";
@@ -8,10 +9,11 @@ import { BotFormModal } from "@/components/fleet/bot-form-modal";
 
 export function ConnectBotButton() {
   const [open, setOpen] = useState(false);
+  const t = useTranslations("Fleet");
   return (
     <>
       <Button icon="link" variant="primary" onClick={() => setOpen(true)}>
-        Connect bot
+        {t("connectBot")}
       </Button>
       <BotFormModal open={open} onClose={() => setOpen(false)} />
     </>
@@ -20,6 +22,7 @@ export function ConnectBotButton() {
 
 export function AddBotCard({ index = 0 }: { index?: number }) {
   const [open, setOpen] = useState(false);
+  const t = useTranslations("Fleet");
   return (
     <>
       <button
@@ -35,9 +38,9 @@ export function AddBotCard({ index = 0 }: { index?: number }) {
           >
             <Icon name="plus" size={20} className="text-[#a8c0ff]" />
           </div>
-          <div className="text-[14px] font-semibold">Connect a bot</div>
+          <div className="text-[14px] font-semibold">{t("connectCardTitle")}</div>
           <div className="mt-1 max-w-[200px] text-[12px] text-[var(--fg-2)]">
-            Point FleetView at an already-deployed WhatsApp + Telegram assistant
+            {t("connectCardHint")}
           </div>
         </div>
       </button>

@@ -1,5 +1,6 @@
 "use server";
 
+import { getTranslations } from "next-intl/server";
 import { revalidatePath } from "next/cache";
 
 import {
@@ -22,7 +23,8 @@ export async function patchSettingsAction(
   overrides: Record<string, SettingValue>,
 ): Promise<SettingsResult> {
   if (Object.keys(overrides).length === 0) {
-    return { ok: false, error: "No changes to save" };
+    const t = await getTranslations("Errors");
+    return { ok: false, error: t("noChanges") };
   }
   try {
     const conn = await getBotConnectionOr404(botId);

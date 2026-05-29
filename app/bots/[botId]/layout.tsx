@@ -1,3 +1,4 @@
+import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
@@ -22,7 +23,8 @@ async function LiveStatusBadge({ botId, compact = false }: { botId: string; comp
     const health = await tryBot(() => getHealth(conn));
     if (health.ok) status = health.data.status;
   }
-  return <StatusBadge status={status} compact={compact} />;
+  const c = await getTranslations("Common");
+  return <StatusBadge status={status} label={c(`status.${status}`)} compact={compact} />;
 }
 
 export default async function BotLayout({
@@ -36,15 +38,17 @@ export default async function BotLayout({
   const bot = await getBot(botId);
   if (!bot) notFound();
 
+  const [t, c] = await Promise.all([getTranslations("BotTabs"), getTranslations("Common")]);
+
   const tabs: TabDef[] = [
-    { segment: "", label: "Overview", icon: "activity", shortLabel: "Overview" },
+    { segment: "", label: t("overview"), icon: "activity", shortLabel: t("overview") },
     ...(hasBaileys(bot)
-      ? [{ segment: "connection", label: "Connection", icon: "whatsapp", shortLabel: "Link" }]
+      ? [{ segment: "connection", label: t("connection"), icon: "whatsapp", shortLabel: t("connectionShort") }]
       : []),
-    { segment: "conversations", label: "Conversations", icon: "message", shortLabel: "Chats" },
-    { segment: "knowledge", label: "Knowledge Base", icon: "fileText", shortLabel: "KB" },
-    { segment: "prompt", label: "Prompt", icon: "command", shortLabel: "Prompt" },
-    { segment: "settings", label: "Settings", icon: "settings", shortLabel: "Settings" },
+    { segment: "conversations", label: t("conversations"), icon: "message", shortLabel: t("conversationsShort") },
+    { segment: "knowledge", label: t("knowledge"), icon: "fileText", shortLabel: t("knowledgeShort") },
+    { segment: "prompt", label: t("prompt"), icon: "command", shortLabel: t("prompt") },
+    { segment: "settings", label: t("settings"), icon: "settings", shortLabel: t("settings") },
   ];
 
   return (
@@ -56,7 +60,7 @@ export default async function BotLayout({
       <MobileBotBar
         bot={bot}
         statusSlot={
-          <Suspense fallback={<StatusBadge status="processing" label="Checking…" compact />}>
+          <Suspense fallback={<StatusBadge status="processing" label={c("status.checking")} compact />}>
             <LiveStatusBadge botId={bot.id} compact />
           </Suspense>
         }
@@ -69,7 +73,7 @@ export default async function BotLayout({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="text-[22px] font-semibold tracking-tight">{bot.name}</h1>
-              <Suspense fallback={<StatusBadge status="processing" label="Checking…" />}>
+              <Suspense fallback={<StatusBadge status="processing" label={c("status.checking")} />}>
                 <LiveStatusBadge botId={bot.id} />
               </Suspense>
             </div>
@@ -77,8 +81,8 @@ export default async function BotLayout({
               <div className="mt-1 max-w-2xl text-[13px] text-[var(--fg-2)]">{bot.description}</div>
             )}
             <div className="mt-2.5 flex flex-wrap items-center gap-2">
-              {bot.channels.map((c) => (
-                <ChannelPill key={c} channel={c} />
+              {bot.channels.map((ch) => (
+                <ChannelPill key={ch} channel={ch} />
               ))}
               <span className="font-mono text-[11.5px] text-[var(--fg-3)]">{bot.baseUrl}</span>
             </div>

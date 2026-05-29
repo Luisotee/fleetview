@@ -1,3 +1,4 @@
+import { getFormatter, getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
@@ -86,6 +87,12 @@ export default async function OverviewPage({ params }: { params: Promise<{ botId
   const bot = await getBot(botId);
   if (!bot) notFound();
 
+  const [t, c, f] = await Promise.all([
+    getTranslations("BotDetail"),
+    getTranslations("Common"),
+    getFormatter(),
+  ]);
+
   const conn = await getBotConnection(botId);
   const [health, overview] = conn
     ? await Promise.all([tryBot(() => getHealth(conn)), tryBot(() => getOverview(conn))])
@@ -105,14 +112,14 @@ export default async function OverviewPage({ params }: { params: Promise<{ botId
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-[20px] font-semibold tracking-tight">{bot.name}</h1>
-            <StatusBadge status={status} />
+            <StatusBadge status={status} label={c(`status.${status}`)} />
           </div>
           {bot.description && (
             <div className="mt-1 text-[12.5px] leading-snug text-[var(--fg-2)]">{bot.description}</div>
           )}
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
-            {bot.channels.map((c) => (
-              <ChannelPill key={c} channel={c} />
+            {bot.channels.map((ch) => (
+              <ChannelPill key={ch} channel={ch} />
             ))}
           </div>
         </div>
@@ -120,40 +127,40 @@ export default async function OverviewPage({ params }: { params: Promise<{ botId
 
       {/* Lifetime totals — compact 3-up tiles on phones, full KPI cards on desktop. */}
       <div className="mb-4 grid grid-cols-3 gap-2 md:hidden">
-        <MiniStat label="Users" value={overview?.ok ? abbrev(overview.data.users) : "—"} sub="lifetime" />
+        <MiniStat label={t("statUsers")} value={overview?.ok ? abbrev(overview.data.users) : "—"} sub={t("subLifetime")} />
         <MiniStat
-          label="Msgs"
+          label={t("statMsgs")}
           value={overview?.ok ? abbrev(overview.data.messages) : "—"}
-          sub="user + bot"
+          sub={t("subUserBot")}
         />
         <MiniStat
-          label="KB"
+          label={t("statKb")}
           value={overview?.ok ? abbrev(overview.data.knowledge_base_documents) : "—"}
-          sub="indexed"
+          sub={t("subIndexed")}
         />
       </div>
       <div className="mb-5 hidden grid-cols-3 gap-3 md:grid">
         <div className="fade-rise" style={{ animationDelay: "0ms" }}>
           <KPI
-            label="Total users"
-            value={overview?.ok ? overview.data.users.toLocaleString() : "—"}
-            sublabel="lifetime"
+            label={t("kpiTotalUsers")}
+            value={overview?.ok ? f.number(overview.data.users) : "—"}
+            sublabel={t("subLifetime")}
             icon="users"
           />
         </div>
         <div className="fade-rise" style={{ animationDelay: "45ms" }}>
           <KPI
-            label="Total messages"
-            value={overview?.ok ? overview.data.messages.toLocaleString() : "—"}
-            sublabel="user + assistant"
+            label={t("kpiTotalMessages")}
+            value={overview?.ok ? f.number(overview.data.messages) : "—"}
+            sublabel={t("subUserAssistant")}
             icon="message"
           />
         </div>
         <div className="fade-rise" style={{ animationDelay: "90ms" }}>
           <KPI
-            label="Knowledge-base docs"
-            value={overview?.ok ? overview.data.knowledge_base_documents.toLocaleString() : "—"}
-            sublabel="indexed"
+            label={t("kpiKbDocs")}
+            value={overview?.ok ? f.number(overview.data.knowledge_base_documents) : "—"}
+            sublabel={t("subIndexed")}
             icon="fileText"
           />
         </div>
@@ -165,46 +172,42 @@ export default async function OverviewPage({ params }: { params: Promise<{ botId
           <div className="hairline-b flex items-center justify-between px-5 py-4">
             <div>
               <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--fg-3)]">
-                Health
+                {t("health")}
               </div>
-              <div className="mt-0.5 text-[15px] font-semibold tracking-tight">Dependency status</div>
+              <div className="mt-0.5 text-[15px] font-semibold tracking-tight">{t("dependencyStatus")}</div>
             </div>
             {health?.ok ? (
               failing.length === 0 ? (
-                <Badge tone="ok">All checks passing</Badge>
+                <Badge tone="ok">{t("allChecksPassing")}</Badge>
               ) : (
-                <Badge tone="bad">{failing.length} failing</Badge>
+                <Badge tone="bad">{t("failingCount", { count: failing.length })}</Badge>
               )
             ) : (
-              <Badge tone="bad">Unreachable</Badge>
+              <Badge tone="bad">{t("unreachable")}</Badge>
             )}
           </div>
           {health && !health.ok ? (
             <div className="p-5">
-              <ApiErrorCard title="Health check unavailable" error={health.error} />
+              <ApiErrorCard title={t("healthCheckUnavailable")} error={health.error} />
             </div>
           ) : (
             <>
               <DepRow
                 name="Postgres"
                 state={checks?.postgres ?? "fail"}
-                hint="Conversation history, settings, KB metadata"
+                hint={t("postgresHint")}
               />
               <DepRow
                 name="Redis"
                 state={checks?.redis ?? "fail"}
-                hint={
-                  checks?.redis === "ok"
-                    ? "Per-user rate limits, ephemeral context cache"
-                    : "Rate limits & context cache — bot still replies, with degraded performance"
-                }
+                hint={checks?.redis === "ok" ? t("redisHintOk") : t("redisHintFail")}
               />
             </>
           )}
           <div className="hairline-t flex items-center justify-between bg-[var(--bg-2)]/30 px-5 py-3">
             <div className="inline-flex items-center gap-2 font-mono text-[11.5px] text-[var(--fg-3)]">
               <Icon name="clock" size={11} />
-              Checked just now · point-in-time only
+              {t("checkedNote")}
             </div>
           </div>
         </div>
@@ -212,21 +215,21 @@ export default async function OverviewPage({ params }: { params: Promise<{ botId
         {/* Registry / connection metadata */}
         <div className="card p-5">
           <div className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-[var(--fg-3)]">
-            Connection
+            {t("connection")}
           </div>
           <RegistryRow
-            label="Channels"
+            label={t("channels")}
             value={
               <div className="flex flex-wrap items-center justify-end gap-1.5">
-                {bot.channels.map((c) => (
-                  <ChannelPill key={c} channel={c} />
+                {bot.channels.map((ch) => (
+                  <ChannelPill key={ch} channel={ch} />
                 ))}
               </div>
             }
           />
-          <RegistryRow label="Bot ID" value={bot.id} mono small />
-          <RegistryRow label="Base URL" value={bot.baseUrl} mono small />
-          <RegistryRow label="API key" value="•••••••••• (encrypted)" mono />
+          <RegistryRow label={t("botId")} value={bot.id} mono small />
+          <RegistryRow label={t("baseUrl")} value={bot.baseUrl} mono small />
+          <RegistryRow label={t("apiKey")} value={t("apiKeyMasked")} mono />
           <div className="hairline-t mt-3 flex items-center gap-2 pt-3">
             <BotAdminActions bot={bot} />
           </div>
@@ -248,16 +251,16 @@ export default async function OverviewPage({ params }: { params: Promise<{ botId
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <h3 className="text-[14px] font-semibold tracking-tight text-rose-200">
-                  Currently degraded
+                  {t("currentlyDegraded")}
                 </h3>
                 <span className="font-mono text-[11.5px] text-[var(--fg-3)]">
-                  {failing.map((f) => f[0].toUpperCase() + f.slice(1)).join(" · ")} failing
+                  {t("failingNames", {
+                    names: failing.map((name) => name[0].toUpperCase() + name.slice(1)).join(" · "),
+                  })}
                 </span>
               </div>
               <div className="mt-1 max-w-2xl text-[12.5px] leading-relaxed text-[var(--fg-1)]">
-                {failing.includes("redis")
-                  ? "Redis is unreachable. The bot still answers users, but per-user rate limiting and ephemeral context caching are disabled — reply latency may be higher than usual."
-                  : "A core dependency is unreachable. The bot may not be able to answer users."}
+                {failing.includes("redis") ? t("degradedRedis") : t("degradedOther")}
               </div>
             </div>
           </div>

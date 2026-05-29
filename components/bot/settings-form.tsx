@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 
@@ -40,6 +41,7 @@ function Toggle({ value, onChange }: { value: boolean; onChange: (v: boolean) =>
 function ListEditor({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const items = value ? value.split(",").map((s) => s.trim()).filter(Boolean) : [];
   const [draft, setDraft] = useState("");
+  const t = useTranslations("Settings");
 
   const commit = (next: string[]) => onChange(next.join(","));
   const add = () => {
@@ -57,7 +59,7 @@ function ListEditor({ value, onChange }: { value: string; onChange: (v: string) 
       <div className="flex min-h-[42px] flex-wrap gap-1.5 rounded-lg border border-[var(--line-2)] bg-[var(--bg-2)] p-2">
         {items.length === 0 && (
           <span className="px-1.5 py-1 text-[11.5px] italic text-[var(--fg-3)]">
-            Empty — all users are allowed.
+            {t("listEmpty")}
           </span>
         )}
         {items.map((v) => (
@@ -71,7 +73,7 @@ function ListEditor({ value, onChange }: { value: string; onChange: (v: string) 
             <button
               onClick={() => commit(items.filter((x) => x !== v))}
               className="ml-1 text-[var(--fg-3)] transition-colors hover:text-rose-300"
-              aria-label={`Remove ${v}`}
+              aria-label={t("removeAria", { value: v })}
             >
               <Icon name="x" size={10} />
             </button>
@@ -81,7 +83,7 @@ function ListEditor({ value, onChange }: { value: string; onChange: (v: string) 
       <div className="mt-2 flex gap-2">
         <input
           className="input flex-1 font-mono text-[12px]"
-          placeholder="+5591999999999 or 12036…@g.us"
+          placeholder={t("listPlaceholder")}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
@@ -92,12 +94,11 @@ function ListEditor({ value, onChange }: { value: string; onChange: (v: string) 
           }}
         />
         <Button size="sm" variant="secondary" icon="plus" onClick={add}>
-          Add
+          {t("add")}
         </Button>
       </div>
       <div className="mt-1.5 text-[11px] leading-relaxed text-[var(--fg-3)]">
-        Adding a number takes effect on the AI layer immediately; the messaging clients need a
-        redeploy to honour additions. Removals take effect everywhere immediately.
+        {t("listNote")}
       </div>
     </div>
   );
@@ -184,13 +185,14 @@ function SettingControl({
 }
 
 function ApplyTag({ hot }: { hot: boolean }) {
+  const t = useTranslations("Settings");
   return hot ? (
     <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold uppercase tracking-wider text-emerald-300/90">
-      <span className="dot dot-ok" style={{ width: 5, height: 5 }} /> Live
+      <span className="dot dot-ok" style={{ width: 5, height: 5 }} /> {t("applyLive")}
     </span>
   ) : (
     <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold uppercase tracking-wider text-amber-300/90">
-      <Icon name="refresh" size={10} /> Needs redeploy
+      <Icon name="refresh" size={10} /> {t("applyRedeploy")}
     </span>
   );
 }
@@ -211,6 +213,7 @@ function SettingRow({
   const effective = pending !== undefined ? pending : committed;
   const changed = pending !== undefined;
   const overridden = item.source === "override";
+  const t = useTranslations("Settings");
 
   return (
     <div className="hairline-b grid grid-cols-1 items-start gap-4 px-4 py-4 last:border-b-0 md:px-5 lg:grid-cols-[1fr_auto]">
@@ -220,29 +223,29 @@ function SettingRow({
           <ApplyTag hot={item.hot} />
           {item.secret && (
             <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold uppercase tracking-wider text-rose-300/90">
-              <Icon name="shield" size={10} /> Secret
+              <Icon name="shield" size={10} /> {t("secret")}
             </span>
           )}
           {overridden && !item.secret && (
             <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold uppercase tracking-wider text-sky-300">
-              <Icon name="edit" size={10} /> Overridden
+              <Icon name="edit" size={10} /> {t("overridden")}
             </span>
           )}
           {changed && (
-            <span className="text-[10.5px] font-semibold uppercase tracking-wider text-amber-300">· Pending</span>
+            <span className="text-[10.5px] font-semibold uppercase tracking-wider text-amber-300">· {t("pending")}</span>
           )}
         </div>
         <div className="mt-1 max-w-2xl text-[12.5px] leading-relaxed text-[var(--fg-2)]">{item.description}</div>
 
         {overridden && !item.secret && item.hot && item.key !== WHITELIST_KEY && (
           <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono text-[11.5px] text-[var(--fg-3)]">
-            <span>default:</span>
+            <span>{t("defaultPrefix")}</span>
             <span className="text-[var(--fg-2)]">{fmtVal(item.default, item.type)}</span>
             <button
               onClick={onReset}
               className="ml-1 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[var(--fg-2)] transition-colors hover:bg-[var(--bg-2)] hover:text-[var(--fg-0)]"
             >
-              <Icon name="refresh" size={10} /> Reset
+              <Icon name="refresh" size={10} /> {t("reset")}
             </button>
           </div>
         )}
@@ -252,7 +255,7 @@ function SettingRow({
               onClick={onReset}
               className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[11.5px] text-[var(--fg-2)] transition-colors hover:bg-[var(--bg-2)] hover:text-[var(--fg-0)]"
             >
-              <Icon name="refresh" size={10} /> Reset to default
+              <Icon name="refresh" size={10} /> {t("resetToDefault")}
             </button>
           </div>
         )}
@@ -267,7 +270,7 @@ function SettingRow({
 
         {!item.hot && !item.secret && (
           <div className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] text-[var(--fg-3)]">
-            <Icon name="alertCircle" size={11} /> change via deployment env — read-only here
+            <Icon name="alertCircle" size={11} /> {t("readOnlyNote")}
           </div>
         )}
       </div>
@@ -283,6 +286,8 @@ export function SettingsForm({ botId, initial }: { botId: string; initial: Setti
   const [items, setItems] = useState<Setting[]>(initial);
   const [pending, setPending] = useState<Record<string, SettingValue>>({});
   const [saving, startTransition] = useTransition();
+  const t = useTranslations("Settings");
+  const common = useTranslations("Common");
 
   const committed = useMemo(
     () => Object.fromEntries(items.map((it) => [it.key, it.value])) as Record<string, SettingValue>,
@@ -324,7 +329,7 @@ export function SettingsForm({ botId, initial }: { botId: string; initial: Setti
           delete next[item.key];
           return next;
         });
-        toast.success(`Reset "${item.key}" to default`);
+        toast.success(t("resetToast", { key: item.key }));
       } else {
         toast.error(res.error);
       }
@@ -339,7 +344,7 @@ export function SettingsForm({ botId, initial }: { botId: string; initial: Setti
       if (res.ok) {
         setItems(res.settings.settings);
         setPending({});
-        toast.success(`Patched ${pendingKeys.length} setting${pendingKeys.length > 1 ? "s" : ""} · applied live`);
+        toast.success(t("patchedToast", { count: pendingKeys.length }));
       } else {
         toast.error(res.error);
       }
@@ -356,7 +361,7 @@ export function SettingsForm({ botId, initial }: { botId: string; initial: Setti
             <div className="hairline-b flex items-center justify-between px-5 py-3">
               <h3 className="text-[13.5px] font-semibold capitalize tracking-tight">{cat.replace(/_/g, " ")}</h3>
               <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--fg-3)]">
-                {settings.length} settings
+                {t("settingsCount", { count: settings.length })}
               </span>
             </div>
             {settings.map((it) => (
@@ -384,8 +389,8 @@ export function SettingsForm({ botId, initial }: { botId: string; initial: Setti
             <div className="flex items-center gap-2 text-[12.5px]">
               <span className="dot dot-warn dot-pulse-warn" />
               <span>
-                <span className="font-semibold">{pendingKeys.length}</span> pending change
-                {pendingKeys.length > 1 ? "s" : ""}
+                <span className="font-semibold">{pendingKeys.length}</span>{" "}
+                {t("pendingChangeLabel", { count: pendingKeys.length })}
               </span>
               <span className="hidden font-mono text-[11px] text-[var(--fg-3)] sm:inline">
                 PATCH /admin/settings
@@ -393,10 +398,10 @@ export function SettingsForm({ botId, initial }: { botId: string; initial: Setti
             </div>
             <div className="flex items-center gap-2">
               <Button size="sm" variant="ghost" onClick={discard} disabled={saving}>
-                Discard
+                {t("discard")}
               </Button>
               <Button size="sm" variant="primary" icon="save" onClick={save} loading={saving}>
-                {saving ? "Saving…" : "Save changes"}
+                {saving ? common("saving") : t("saveChanges")}
               </Button>
             </div>
           </div>

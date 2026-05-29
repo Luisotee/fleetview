@@ -1,5 +1,6 @@
 "use client";
 
+import { useFormatter, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -24,9 +25,10 @@ function fmtDate(iso: string | null): string {
 }
 
 function KbStatusBadge({ status }: { status: KbDocument["status"] }) {
-  if (status === "completed") return <StatusBadge status="healthy" label="Ready" compact />;
-  if (status === "failed") return <StatusBadge status="down" label="Failed" compact />;
-  if (status === "partial") return <StatusBadge status="degraded" label="Partial" compact />;
+  const t = useTranslations("Knowledge");
+  if (status === "completed") return <StatusBadge status="healthy" label={t("statusReady")} compact />;
+  if (status === "failed") return <StatusBadge status="down" label={t("statusFailed")} compact />;
+  if (status === "partial") return <StatusBadge status="degraded" label={t("statusPartial")} compact />;
   if (status === "processing") {
     return (
       <span
@@ -34,7 +36,7 @@ function KbStatusBadge({ status }: { status: KbDocument["status"] }) {
         style={{ background: "rgba(96,165,250,0.10)", padding: "3px 10px" }}
       >
         <Icon name="loader" size={11} className="spin" />
-        Processing
+        {t("statusProcessing")}
       </span>
     );
   }
@@ -44,7 +46,7 @@ function KbStatusBadge({ status }: { status: KbDocument["status"] }) {
       style={{ background: "rgba(255,255,255,0.04)", padding: "3px 10px" }}
     >
       <Icon name="clock" size={11} />
-      Pending
+      {t("statusPending")}
     </span>
   );
 }
@@ -63,6 +65,9 @@ export function KnowledgeBase({
   const [pendingDelete, setPendingDelete] = useState<KbDocument | null>(null);
   const [deleting, startDelete] = useTransition();
   const fileRef = useRef<HTMLInputElement>(null);
+  const t = useTranslations("Knowledge");
+  const common = useTranslations("Common");
+  const f = useFormatter();
 
   const docs = initial;
   const counts = docs.reduce<Record<string, number>>((a, d) => {
@@ -81,7 +86,7 @@ export function KnowledgeBase({
     startUpload(async () => {
       const res = await uploadKbAction(botId, form);
       if (res.ok) {
-        toast.success(res.message || "Upload accepted — processing in background");
+        toast.success(res.message || t("uploadToast"));
         router.refresh();
       } else {
         toast.error(res.error);
@@ -96,7 +101,7 @@ export function KnowledgeBase({
     startDelete(async () => {
       const res = await deleteKbAction(botId, doc.id);
       if (res.ok) {
-        toast.success(`Removed "${doc.original_filename}"`);
+        toast.success(t("removedToast", { name: doc.original_filename }));
         setPendingDelete(null);
         router.refresh();
       } else {
@@ -109,20 +114,24 @@ export function KnowledgeBase({
     <div className="mx-auto max-w-[1400px] px-4 pb-24 pt-6 md:px-6 md:pb-6">
       {/* Phones: compact 3-up stats. */}
       <div className="mb-4 grid grid-cols-3 gap-2 md:hidden">
-        <MiniStat label="Total" value={total.toLocaleString()} sub="documents" />
-        <MiniStat label="Ready" value={(counts.completed ?? 0).toLocaleString()} sub="indexed" />
-        <MiniStat label="Queue" value={(counts.processing ?? 0).toLocaleString()} sub="processing" />
+        <MiniStat label={t("miniTotal")} value={f.number(total)} sub={t("miniTotalSub")} />
+        <MiniStat label={t("miniReady")} value={f.number(counts.completed ?? 0)} sub={t("miniReadySub")} />
+        <MiniStat label={t("miniQueue")} value={f.number(counts.processing ?? 0)} sub={t("miniQueueSub")} />
       </div>
       {/* Desktop: KPI cards. */}
       <div className="mb-5 hidden grid-cols-2 gap-3 md:grid lg:grid-cols-3">
         <KPI
-          label="Documents"
-          value={total.toLocaleString()}
-          sublabel={`${counts.completed ?? 0} ready · ${counts.processing ?? 0} processing · ${counts.failed ?? 0} failed`}
+          label={t("kpiDocuments")}
+          value={f.number(total)}
+          sublabel={t("kpiDocsSub", {
+            completed: counts.completed ?? 0,
+            processing: counts.processing ?? 0,
+            failed: counts.failed ?? 0,
+          })}
           icon="fileText"
         />
-        <KPI label="Total chunks" value={totalChunks.toLocaleString()} sublabel="across ready docs" icon="cpu" />
-        <KPI label="Storage" value={fmtBytes(totalBytes)} sublabel="raw PDFs" icon="database" />
+        <KPI label={t("kpiTotalChunks")} value={f.number(totalChunks)} sublabel={t("kpiChunksSub")} icon="cpu" />
+        <KPI label={t("kpiStorage")} value={fmtBytes(totalBytes)} sublabel={t("kpiStorageSub")} icon="database" />
       </div>
 
       {/* Dropzone */}
@@ -145,14 +154,14 @@ export function KnowledgeBase({
               <Icon name={uploading ? "loader" : "upload"} size={18} className={`text-[#a8c0ff] ${uploading ? "spin" : ""}`} />
             </div>
             <div>
-              <div className="text-[14px] font-semibold tracking-tight">Upload PDF</div>
+              <div className="text-[14px] font-semibold tracking-tight">{t("uploadTitle")}</div>
               <div className="mt-0.5 text-[12.5px] text-[var(--fg-2)]">
-                {uploading ? "Uploading…" : "Tap to select a PDF. Parsed and indexed asynchronously."}
+                {uploading ? t("uploading") : t("uploadHint")}
               </div>
             </div>
           </div>
           <span className="btn btn-primary shrink-0">
-            <Icon name="plus" size={14} /> Select file
+            <Icon name="plus" size={14} /> {t("selectFile")}
           </span>
         </div>
       </button>
@@ -161,15 +170,15 @@ export function KnowledgeBase({
       <div className="card mt-5 overflow-hidden">
         <div className="hairline-b flex items-center justify-between gap-3 px-5 py-3">
           <div className="flex items-center gap-3">
-            <h3 className="text-[13.5px] font-semibold tracking-tight">Documents</h3>
-            <span className="font-mono text-[11.5px] text-[var(--fg-3)]">{total.toLocaleString()}</span>
+            <h3 className="text-[13.5px] font-semibold tracking-tight">{t("documents")}</h3>
+            <span className="font-mono text-[11.5px] text-[var(--fg-3)]">{f.number(total)}</span>
           </div>
         </div>
         {/* Phones: document cards (the table overflows on small screens). */}
         <div className="md:hidden">
           {docs.length === 0 && (
             <div className="px-4 py-10 text-center text-[12.5px] text-[var(--fg-3)]">
-              No documents yet. Upload a PDF to build the knowledge base.
+              {t("emptyDocs")}
             </div>
           )}
           {docs.map((doc) => (
@@ -188,7 +197,7 @@ export function KnowledgeBase({
                   <KbStatusBadge status={doc.status} />
                   {(doc.status === "completed" || doc.status === "partial") && (
                     <span className="font-mono text-[10.5px] text-[var(--fg-3)]">
-                      {doc.chunk_count.toLocaleString()} chunks
+                      {t("chunksCount", { count: doc.chunk_count })}
                     </span>
                   )}
                   <span className="font-mono text-[10.5px] text-[var(--fg-3)]">
@@ -203,7 +212,7 @@ export function KnowledgeBase({
                   </div>
                 )}
               </div>
-              <IconButton icon="trash" title="Delete" size={28} onClick={() => setPendingDelete(doc)} />
+              <IconButton icon="trash" title={t("delete")} size={28} onClick={() => setPendingDelete(doc)} />
             </div>
           ))}
         </div>
@@ -213,11 +222,11 @@ export function KnowledgeBase({
           <table className="w-full text-[12.5px]">
             <thead>
               <tr className="bg-[var(--bg-2)]/30 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--fg-3)]">
-                <th className="px-4 py-2 text-left">File</th>
-                <th className="px-3 py-2 text-right">Chunks</th>
-                <th className="px-3 py-2 text-left">Status</th>
-                <th className="px-3 py-2 text-left">Uploaded</th>
-                <th className="px-3 py-2 text-right">Size</th>
+                <th className="px-4 py-2 text-left">{t("colFile")}</th>
+                <th className="px-3 py-2 text-right">{t("colChunks")}</th>
+                <th className="px-3 py-2 text-left">{t("colStatus")}</th>
+                <th className="px-3 py-2 text-left">{t("colUploaded")}</th>
+                <th className="px-3 py-2 text-right">{t("colSize")}</th>
                 <th className="px-3 py-2" />
               </tr>
             </thead>
@@ -225,7 +234,7 @@ export function KnowledgeBase({
               {docs.length === 0 && (
                 <tr>
                   <td colSpan={6} className="px-4 py-10 text-center text-[12.5px] text-[var(--fg-3)]">
-                    No documents yet. Upload a PDF to build the knowledge base.
+                    {t("emptyDocs")}
                   </td>
                 </tr>
               )}
@@ -250,7 +259,7 @@ export function KnowledgeBase({
                   </td>
                   <td className="px-3 py-3 text-right font-mono tabular-nums text-[var(--fg-1)]">
                     {doc.status === "completed" || doc.status === "partial" ? (
-                      doc.chunk_count.toLocaleString()
+                      f.number(doc.chunk_count)
                     ) : (
                       <span className="text-[var(--fg-3)]">—</span>
                     )}
@@ -263,7 +272,7 @@ export function KnowledgeBase({
                     {fmtBytes(doc.file_size_bytes)}
                   </td>
                   <td className="px-3 py-3 text-right">
-                    <IconButton icon="trash" title="Delete" size={28} onClick={() => setPendingDelete(doc)} />
+                    <IconButton icon="trash" title={t("delete")} size={28} onClick={() => setPendingDelete(doc)} />
                   </td>
                 </tr>
               ))}
@@ -275,21 +284,23 @@ export function KnowledgeBase({
       <Modal
         open={!!pendingDelete}
         onClose={() => setPendingDelete(null)}
-        title="Remove document"
+        title={t("removeTitle")}
         footer={
           <>
             <Button variant="ghost" onClick={() => setPendingDelete(null)} disabled={deleting}>
-              Cancel
+              {common("cancel")}
             </Button>
             <Button variant="danger" icon="trash" onClick={reallyDelete} loading={deleting}>
-              {deleting ? "Removing…" : "Remove document"}
+              {deleting ? common("removing") : t("removeDoc")}
             </Button>
           </>
         }
       >
         <div className="text-[13px] leading-relaxed text-[var(--fg-1)]">
-          Remove <strong className="text-[var(--fg-0)]">{pendingDelete?.original_filename}</strong> from the
-          knowledge base? The bot will lose access to its content and its chunks will be deleted.
+          {t.rich("removeConfirm", {
+            name: pendingDelete?.original_filename ?? "",
+            strong: (chunks) => <strong className="text-[var(--fg-0)]">{chunks}</strong>,
+          })}
         </div>
       </Modal>
     </div>

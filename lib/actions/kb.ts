@@ -1,5 +1,6 @@
 "use server";
 
+import { getTranslations } from "next-intl/server";
 import { revalidatePath } from "next/cache";
 
 import { deleteKb, getBotConnectionOr404, toFailure, uploadKb } from "./_shared";
@@ -9,12 +10,13 @@ import { writeAudit } from "@/lib/registry";
 export type KbResult = { ok: true; message: string } | { ok: false; error: string };
 
 export async function uploadKbAction(botId: string, formData: FormData): Promise<KbResult> {
+  const t = await getTranslations("Errors");
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) {
-    return { ok: false, error: "Select a PDF to upload" };
+    return { ok: false, error: t("pdfRequired") };
   }
   if (!file.name.toLowerCase().endsWith(".pdf")) {
-    return { ok: false, error: "Only PDF files are supported" };
+    return { ok: false, error: t("pdfOnly") };
   }
   try {
     const conn = await getBotConnectionOr404(botId);

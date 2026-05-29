@@ -1,3 +1,4 @@
+import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 
 import { ApiErrorCard } from "@/components/bot/api-error";
@@ -16,10 +17,11 @@ export default async function KnowledgePage({ params }: { params: Promise<{ botI
   const result = conn ? await tryBot(() => getKbDocuments(conn, { limit: 100, offset: 0 })) : null;
 
   if (!result || !result.ok) {
+    const t = await getTranslations("Knowledge");
     return (
       <div className="mx-auto max-w-[1400px] px-6 py-6">
         <ApiErrorCard
-          title="Couldn't load the knowledge base"
+          title={t("loadError")}
           error={result?.ok === false ? result.error : { kind: "unreachable", message: "Bot not found" }}
         />
       </div>

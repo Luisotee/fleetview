@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 
@@ -9,6 +10,7 @@ import { Button } from "@/components/button";
 export function RefreshButton() {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const t = useTranslations("Fleet");
   return (
     <Button
       variant="ghost"
@@ -16,7 +18,7 @@ export function RefreshButton() {
       onClick={() => startTransition(() => router.refresh())}
       loading={pending}
     >
-      {pending ? "Refreshing…" : "Refresh health"}
+      {pending ? t("refreshing") : t("refreshHealth")}
     </Button>
   );
 }

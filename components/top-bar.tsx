@@ -1,10 +1,12 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { Icon } from "@/components/icon";
+import { LanguageSwitcher } from "@/components/language-switcher";
 import { cn } from "@/lib/utils";
 
 type TopBarUser = { name: string; email: string; role: string };
@@ -16,6 +18,7 @@ type TopBarUser = { name: string; email: string; role: string };
 export function TopBar({ user }: { user: TopBarUser }) {
   const pathname = usePathname();
   const inBot = pathname?.startsWith("/bots/");
+  const t = useTranslations("TopBar");
 
   return (
     <header
@@ -50,12 +53,15 @@ export function TopBar({ user }: { user: TopBarUser }) {
               className="inline-flex items-center gap-1.5 truncate text-[13px] text-[var(--fg-2)] transition-colors hover:text-[var(--fg-0)]"
             >
               <Icon name="fleet" size={13} />
-              Fleet
+              {t("fleet")}
             </Link>
           </>
         )}
       </div>
-      <UserMenu user={user} />
+      <div className="flex items-center gap-1">
+        <LanguageSwitcher />
+        <UserMenu user={user} />
+      </div>
     </header>
   );
 }
@@ -63,6 +69,7 @@ export function TopBar({ user }: { user: TopBarUser }) {
 function UserMenu({ user }: { user: TopBarUser }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const t = useTranslations("TopBar");
 
   useEffect(() => {
     if (!open) return;
@@ -105,7 +112,7 @@ function UserMenu({ user }: { user: TopBarUser }) {
             <div className="font-mono text-[11px] text-[var(--fg-3)]">{user.email}</div>
           </div>
           <div className="px-3.5 py-2.5 text-[11.5px] leading-relaxed text-[var(--fg-3)]">
-            Authentication is not yet enabled. Sign-in &amp; team invites arrive with Better Auth.
+            {t("authNotice")}
           </div>
         </div>
       )}

@@ -1,6 +1,7 @@
 "use client";
 
 import { Dialog } from "@base-ui/react/dialog";
+import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 
 import { Icon } from "@/components/icon";
@@ -25,6 +26,7 @@ export function Modal({
   footer?: ReactNode;
   width?: number;
 }) {
+  const common = useTranslations("Common");
   return (
     <Dialog.Root open={open} onOpenChange={(next) => !next && onClose()}>
       <Dialog.Portal>
@@ -39,7 +41,7 @@ export function Modal({
           <div className="hairline-b flex items-center justify-between px-5 py-3">
             <Dialog.Title className="text-[14px] font-semibold tracking-tight">{title}</Dialog.Title>
             <Dialog.Close
-              aria-label="Close"
+              aria-label={common("close")}
               className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--fg-1)] transition-colors hover:bg-[rgba(255,255,255,0.04)] hover:text-[var(--fg-0)]"
             >
               <Icon name="x" size={16} />

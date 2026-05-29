@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 
 import { Button } from "@/components/button";
@@ -15,12 +16,18 @@ type ConnState = {
 
 const POLL_MS = 12_000;
 
-const PILL: Record<ConnState["status"], { tone: Tone; label: string }> = {
-  connected: { tone: "ok", label: "Linked" },
-  qr: { tone: "warn", label: "Awaiting scan" },
-  connecting: { tone: "info", label: "Connecting" },
-  disconnected: { tone: "bad", label: "Disconnected" },
-  unavailable: { tone: "neutral", label: "Unavailable" },
+/** Seconds elapsed since `d`. Module-level so the impure `Date.now()` read is not
+ *  performed during render (keeps the react-hooks/purity lint rule satisfied). */
+function secondsSince(d: Date): number {
+  return Math.floor((Date.now() - d.getTime()) / 1000);
+}
+
+const PILL: Record<ConnState["status"], { tone: Tone; key: "pillLinked" | "pillAwaitingScan" | "pillConnecting" | "pillDisconnected" | "pillUnavailable" }> = {
+  connected: { tone: "ok", key: "pillLinked" },
+  qr: { tone: "warn", key: "pillAwaitingScan" },
+  connecting: { tone: "info", key: "pillConnecting" },
+  disconnected: { tone: "bad", key: "pillDisconnected" },
+  unavailable: { tone: "neutral", key: "pillUnavailable" },
 };
 
 export function Connection({
@@ -36,6 +43,13 @@ export function Connection({
 }) {
   const [state, setState] = useState<ConnState>({ status: "connecting", connected: false });
   const [polledAt, setPolledAt] = useState<Date | null>(null);
+  const t = useTranslations("Connection");
+  const common = useTranslations("Common");
+
+  const fmtAgo = (d: Date) => {
+    const s = secondsSince(d);
+    return s < 5 ? t("justNow") : t("secondsAgo", { seconds: s });
+  };
 
   const poll = useCallback(async () => {
     try {
@@ -72,14 +86,14 @@ export function Connection({
               <Icon name="whatsapp" size={16} className="text-emerald-300" />
             </div>
             <div>
-              <div className="text-[13.5px] font-semibold tracking-tight">WhatsApp pairing</div>
+              <div className="text-[13.5px] font-semibold tracking-tight">{t("pairingTitle")}</div>
               <div className="font-mono text-[11.5px] text-[var(--fg-3)]">GET /admin/whatsapp/qr · Baileys client</div>
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <Badge tone={pill.tone}>{pill.label}</Badge>
+            <Badge tone={pill.tone}>{t(pill.key)}</Badge>
             {state.status !== "unavailable" && polledAt && (
-              <span className="font-mono text-[11px] text-[var(--fg-3)]">polled {fmtAgo(polledAt)}</span>
+              <span className="font-mono text-[11px] text-[var(--fg-3)]">{t("polled", { ago: fmtAgo(polledAt) })}</span>
             )}
           </div>
         </div>
@@ -95,10 +109,10 @@ export function Connection({
           <div className="hairline-t flex items-center justify-between bg-[var(--bg-2)]/30 px-5 py-2.5">
             <div className="flex items-center gap-2 font-mono text-[11px] text-[var(--fg-3)]">
               <Icon name="shield" size={11} />
-              QR payload is sensitive — rendered server-side, never stored or copyable.
+              {t("securityNote")}
             </div>
             <Button size="xs" variant="ghost" icon="refresh" onClick={poll}>
-              Refresh
+              {common("refresh")}
             </Button>
           </div>
         )}
@@ -108,6 +122,7 @@ export function Connection({
 }
 
 function ConnectedPanel() {
+  const t = useTranslations("Connection");
   return (
     <div className="flex flex-col items-center px-6 py-8 text-center">
       <div className="relative mb-5 rounded-2xl p-4" style={{ background: "rgba(52,211,153,0.08)", border: "1px solid rgba(52,211,153,0.25)" }}>
@@ -119,16 +134,14 @@ function ConnectedPanel() {
           <Icon name="check" size={11} className="text-[#062a1c]" strokeWidth={3} />
         </div>
       </div>
-      <h3 className="text-[16px] font-semibold tracking-tight">Linked to WhatsApp</h3>
-      <p className="mt-1.5 max-w-sm text-[13px] text-[var(--fg-2)]">
-        The Baileys client is paired and receiving messages. The bot&apos;s number stays online as long
-        as this device is reachable.
-      </p>
+      <h3 className="text-[16px] font-semibold tracking-tight">{t("linkedTitle")}</h3>
+      <p className="mt-1.5 max-w-sm text-[13px] text-[var(--fg-2)]">{t("linkedBody")}</p>
     </div>
   );
 }
 
 function QrPanel({ state }: { state: ConnState }) {
+  const t = useTranslations("Connection");
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
@@ -146,7 +159,7 @@ function QrPanel({ state }: { state: ConnState }) {
         {state.qrSvg ? (
           // Safe: qrSvg is a server-generated SVG from the `qrcode` lib — the payload is
           // encoded as QR module <rect> geometry, never interpolated into markup as text.
-          <div aria-label="WhatsApp pairing QR code" dangerouslySetInnerHTML={{ __html: state.qrSvg }} />
+          <div aria-label={t("qrAria")} dangerouslySetInnerHTML={{ __html: state.qrSvg }} />
         ) : (
           <div className="flex h-full w-full items-center justify-center text-[12px] text-[#0b0d11]">
             <Icon name="loader" size={20} className="spin" />
@@ -155,17 +168,17 @@ function QrPanel({ state }: { state: ConnState }) {
       </div>
       <div>
         <div className="mb-2 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[var(--fg-3)]">
-          Scan to link
+          {t("scanToLink")}
         </div>
-        <h3 className="text-[18px] font-semibold tracking-tight">Pair with WhatsApp</h3>
+        <h3 className="text-[18px] font-semibold tracking-tight">{t("pairTitle")}</h3>
         <div className="mt-3 space-y-2.5 text-[12.5px]">
-          <Step n="1" text="Open WhatsApp on the device that owns the bot's number." />
-          <Step n="2" text="Go to Settings → Linked devices → Link a device." />
-          <Step n="3" text="Scan this QR code. The page refreshes automatically." />
+          <Step n="1" text={t("step1")} />
+          <Step n="2" text={t("step2")} />
+          <Step n="3" text={t("step3")} />
         </div>
         <div className="mt-5 inline-flex items-center gap-2 rounded-md px-2.5 py-1.5 font-mono text-[11.5px]" style={{ background: "var(--bg-2)", border: "1px solid var(--line)" }}>
           <span className="dot dot-warn dot-pulse-warn" />
-          <span>Code expires in {expiresIn}s · auto-refreshes</span>
+          <span>{t("expires", { seconds: expiresIn })}</span>
         </div>
       </div>
     </div>
@@ -187,11 +200,9 @@ function Step({ n, text }: { n: string; text: string }) {
 }
 
 function ConnectingPanel({ status }: { status: "connecting" | "disconnected" }) {
-  const label = status === "connecting" ? "Connecting to WhatsApp…" : "Disconnected — reconnecting…";
-  const hint =
-    status === "connecting"
-      ? "The client is establishing a session. A QR code will appear here if pairing is required."
-      : "The session was lost (a network hiccup or the linked device went offline). Reconnecting now.";
+  const t = useTranslations("Connection");
+  const label = status === "connecting" ? t("connectingTitle") : t("disconnectedTitle");
+  const hint = status === "connecting" ? t("connectingHint") : t("disconnectedHint");
   return (
     <div className="flex flex-col items-center px-6 py-10 text-center">
       <div className="mb-5 rounded-2xl p-4" style={{ background: "rgba(96,165,250,0.08)", border: "1px solid rgba(96,165,250,0.25)" }}>
@@ -204,26 +215,21 @@ function ConnectingPanel({ status }: { status: "connecting" | "disconnected" }) 
 }
 
 function UnavailablePanel({ botName, channels, canPair }: { botName: string; channels: string[]; canPair: boolean }) {
-  const via = channels.includes("whatsapp-cloud") ? "WhatsApp Cloud API" : "messaging platform";
+  const t = useTranslations("Connection");
+  const via = channels.includes("whatsapp-cloud") ? t("viaCloud") : t("viaPlatform");
   return (
     <div className="flex flex-col items-center px-6 py-12 text-center">
       <div className="mb-5 rounded-2xl p-4" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid var(--line)" }}>
         <Icon name="whatsapp" size={28} className="text-[var(--fg-3)]" />
       </div>
       <h3 className="text-[15px] font-semibold tracking-tight text-[var(--fg-1)]">
-        No Baileys WhatsApp client
+        {t("unavailableTitle")}
       </h3>
       <p className="mt-1.5 max-w-md text-[12.5px] text-[var(--fg-3)]">
         {canPair
-          ? `${botName} reports no Baileys client right now (Cloud-only or not deployed). Device pairing isn't available.`
-          : `${botName} delivers through the ${via}, which doesn't require device pairing. Configure channel credentials via the deployment's environment.`}
+          ? t("unavailableNoBaileys", { botName })
+          : t("unavailableViaChannel", { botName, via })}
       </p>
     </div>
   );
-}
-
-function fmtAgo(d: Date): string {
-  const s = Math.floor((Date.now() - d.getTime()) / 1000);
-  if (s < 5) return "just now";
-  return `${s}s ago`;
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useFormatter, useTranslations } from "next-intl";
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 
@@ -15,6 +16,9 @@ export function PromptEditor({ botId, initial }: { botId: string; initial: Promp
   const [pending, startTransition] = useTransition();
   // Which action is in flight, so only the clicked button shows a spinner.
   const [pendingAction, setPendingAction] = useState<"save" | "revert" | null>(null);
+  const t = useTranslations("Prompt");
+  const common = useTranslations("Common");
+  const f = useFormatter();
 
   const dirty = text !== server.content;
   const stats = useMemo(() => {
@@ -32,7 +36,7 @@ export function PromptEditor({ botId, initial }: { botId: string; initial: Promp
         if (res.ok) {
           setServer(res.prompt);
           setText(res.prompt.content);
-          toast.success("Prompt saved — applies on the bot's next reply");
+          toast.success(t("savedToast"));
         } else {
           toast.error(res.error);
         }
@@ -50,7 +54,7 @@ export function PromptEditor({ botId, initial }: { botId: string; initial: Promp
         if (res.ok) {
           setServer(res.prompt);
           setText(res.prompt.content);
-          toast.success("Reverted to the built-in default");
+          toast.success(t("revertedToast"));
         } else {
           toast.error(res.error);
         }
@@ -72,14 +76,14 @@ export function PromptEditor({ botId, initial }: { botId: string; initial: Promp
                 <Icon name="command" size={14} className="text-[#a8c0ff]" />
               </div>
               <div>
-                <div className="text-[13.5px] font-semibold tracking-tight">System prompt</div>
+                <div className="text-[13.5px] font-semibold tracking-tight">{t("title")}</div>
                 <div className="font-mono text-[11.5px] text-[var(--fg-3)]">
                   {server.is_overridden ? (
-                    <span className="text-amber-300/90">overridden · differs from built-in default</span>
+                    <span className="text-amber-300/90">{t("overriddenStatus")}</span>
                   ) : (
-                    <span className="text-emerald-300/90">default · matches the deployment&apos;s built-in prompt</span>
+                    <span className="text-emerald-300/90">{t("defaultStatus")}</span>
                   )}
-                  {dirty && <span className="ml-2 text-rose-300">· unsaved changes</span>}
+                  {dirty && <span className="ml-2 text-rose-300">· {t("unsavedInline")}</span>}
                 </div>
               </div>
             </div>
@@ -92,7 +96,7 @@ export function PromptEditor({ botId, initial }: { botId: string; initial: Promp
                 disabled={!server.is_overridden || pending}
                 loading={pending && pendingAction === "revert"}
               >
-                Revert to default
+                {t("revert")}
               </Button>
               <Button
                 size="sm"
@@ -102,7 +106,7 @@ export function PromptEditor({ botId, initial }: { botId: string; initial: Promp
                 disabled={!dirty || pending}
                 loading={pending && pendingAction === "save"}
               >
-                {pending && pendingAction === "save" ? "Saving…" : "Save"}
+                {pending && pendingAction === "save" ? common("saving") : t("save")}
               </Button>
             </div>
           </div>
@@ -124,10 +128,10 @@ export function PromptEditor({ botId, initial }: { botId: string; initial: Promp
 
           <div className="hairline-t flex items-center justify-between px-5 py-2 font-mono text-[11.5px] text-[var(--fg-3)]">
             <div className="flex items-center gap-4">
-              <span>{stats.lines} lines</span>
-              <span>{stats.words} words</span>
-              <span>{stats.chars.toLocaleString()} chars</span>
-              <span>~{stats.estTokens.toLocaleString()} tokens</span>
+              <span>{t("statLines", { count: stats.lines })}</span>
+              <span>{t("statWords", { count: stats.words })}</span>
+              <span>{t("statChars", { count: stats.chars })}</span>
+              <span>{t("statTokens", { count: stats.estTokens })}</span>
             </div>
             <span>PUT /admin/prompt</span>
           </div>
@@ -135,29 +139,29 @@ export function PromptEditor({ botId, initial }: { botId: string; initial: Promp
 
         <div className="space-y-4">
           <div className="card p-5">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--fg-3)]">Status</div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--fg-3)]">{t("statusTitle")}</div>
             <div className="mt-3 space-y-3">
               <Row label="is_overridden" value={<Badge tone={server.is_overridden ? "warn" : "ok"}>{String(server.is_overridden)}</Badge>} />
               <Row
-                label="Default length"
-                value={<span className="font-mono text-[12px] tabular-nums text-[var(--fg-1)]">{server.default_length.toLocaleString()} chars</span>}
+                label={t("defaultLength")}
+                value={<span className="font-mono text-[12px] tabular-nums text-[var(--fg-1)]">{t("charsValue", { count: server.default_length })}</span>}
               />
               <Row
-                label="Current length"
+                label={t("currentLength")}
                 value={
                   <span className="font-mono text-[12px] tabular-nums text-[var(--fg-1)]">
-                    {stats.chars.toLocaleString()} chars{" "}
+                    {t("charsValue", { count: stats.chars })}{" "}
                     <span className={lenDelta >= 0 ? "text-emerald-300/80" : "text-rose-300/80"}>
                       ({lenDelta >= 0 ? "+" : ""}
-                      {lenDelta.toLocaleString()})
+                      {f.number(lenDelta)})
                     </span>
                   </span>
                 }
               />
-              <Row label="Unsaved changes" value={<Badge tone={dirty ? "bad" : "ok"}>{dirty ? "Yes" : "No"}</Badge>} />
-              <Row label="Applies" value={<span className="text-[12px] text-[var(--fg-1)]">Next reply (live)</span>} />
+              <Row label={t("unsavedLabel")} value={<Badge tone={dirty ? "bad" : "ok"}>{dirty ? t("yes") : t("no")}</Badge>} />
+              <Row label={t("appliesLabel")} value={<span className="text-[12px] text-[var(--fg-1)]">{t("appliesValue")}</span>} />
               <Row
-                label="Last updated"
+                label={t("lastUpdated")}
                 value={
                   <span className="font-mono text-[11.5px] text-[var(--fg-2)]">
                     {server.updated_at ? server.updated_at.slice(0, 16).replace("T", " ") : "—"}
@@ -168,13 +172,13 @@ export function PromptEditor({ botId, initial }: { botId: string; initial: Promp
           </div>
 
           <div className="card p-5">
-            <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--fg-3)]">Notes</div>
+            <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--fg-3)]">{t("notesTitle")}</div>
             <ul className="space-y-2 text-[12.5px] leading-relaxed text-[var(--fg-2)]">
               <li className="flex gap-2">
-                <span className="mt-0.5 text-[var(--fg-3)]">·</span>Changes apply on the bot&apos;s next reply — no restart needed.
+                <span className="mt-0.5 text-[var(--fg-3)]">·</span>{t("note1")}
               </li>
               <li className="flex gap-2">
-                <span className="mt-0.5 text-[var(--fg-3)]">·</span>The default prompt&apos;s text isn&apos;t returned by the API; reverting clears your override on the server.
+                <span className="mt-0.5 text-[var(--fg-3)]">·</span>{t("note2")}
               </li>
             </ul>
           </div>
