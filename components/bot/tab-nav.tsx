@@ -31,7 +31,10 @@ export function TabNav({ botId, tabs }: { botId: string; tabs: TabDef[] }) {
               {t.label}
             </span>
             {active && (
-              <span className="absolute inset-x-2 -bottom-px h-px" style={{ background: "var(--fg-0)" }} />
+              <span
+                className="tab-underline absolute inset-x-2 -bottom-px h-px"
+                style={{ background: "var(--fg-0)" }}
+              />
             )}
           </Link>
         );

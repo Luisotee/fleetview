@@ -1,7 +1,8 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 
 import { Icon } from "@/components/icon";
-import { BotAvatar, StatusBadge, type Status } from "@/components/primitives";
+import { BotAvatar } from "@/components/primitives";
 import type { Bot } from "@/lib/bots-shared";
 
 /**
@@ -9,8 +10,9 @@ import type { Bot } from "@/lib/bots-shared";
  * the desktop top bar + big header on phones: a back chevron to the fleet, the
  * bot's identity, and its live status. Sticky so it stays in view while the body
  * scrolls (the design's `MAppBar`). Pads against the iOS notch via safe-area.
+ * `statusSlot` is the live status badge, streamed via <Suspense> from the layout.
  */
-export function MobileBotBar({ bot, status }: { bot: Bot; status: Status }) {
+export function MobileBotBar({ bot, statusSlot }: { bot: Bot; statusSlot?: ReactNode }) {
   return (
     <div
       className="sticky top-0 z-30 md:hidden"
@@ -44,9 +46,7 @@ export function MobileBotBar({ bot, status }: { bot: Bot; status: Status }) {
             <div className="-mt-0.5 truncate text-[11.5px] text-[var(--fg-3)]">{bot.description}</div>
           )}
         </div>
-        <div className="shrink-0">
-          <StatusBadge status={status} compact />
-        </div>
+        <div className="shrink-0">{statusSlot}</div>
       </div>
     </div>
   );

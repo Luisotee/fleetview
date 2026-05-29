@@ -18,14 +18,14 @@ export function ConnectBotButton() {
   );
 }
 
-export function AddBotCard() {
+export function AddBotCard({ index = 0 }: { index?: number }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <button
         onClick={() => setOpen(true)}
-        className="card group relative overflow-hidden text-left transition-all hover:border-[var(--line-2)]"
-        style={{ minHeight: 232 }}
+        className="card card-interactive fade-rise group relative overflow-hidden text-left"
+        style={{ minHeight: 232, animationDelay: `${Math.min(index, 6) * 45}ms` }}
       >
         <div className="grid-bg absolute inset-0 opacity-50" />
         <div className="relative flex h-full flex-col items-center justify-center p-6 text-center">

@@ -28,7 +28,7 @@ function Stat({ label, value }: { label: string; value: string | number }) {
   );
 }
 
-export function BotCard({ view }: { view: FleetBotView }) {
+export function BotCard({ view, index = 0 }: { view: FleetBotView; index?: number }) {
   const { bot, status, checks, overview } = view;
   const m = STATUS_META[status];
   const num = (n: number | undefined) => (n === undefined ? "—" : n.toLocaleString());
@@ -36,10 +36,11 @@ export function BotCard({ view }: { view: FleetBotView }) {
   return (
     <Link
       href={`/bots/${bot.id}`}
-      className="card group relative block cursor-pointer transition-all hover:border-[var(--line-2)]"
+      className="card card-interactive fade-rise group relative block cursor-pointer"
+      style={{ animationDelay: `${Math.min(index, 6) * 45}ms` }}
     >
       <div
-        className="absolute inset-x-0 top-0 h-px"
+        className="absolute inset-x-0 top-0 h-px opacity-70 transition-opacity duration-200 group-hover:opacity-100"
         style={{ background: `linear-gradient(90deg, transparent, ${m.color}AA 50%, transparent)` }}
       />
       <div className="p-4 md:p-5">
@@ -71,8 +72,13 @@ export function BotCard({ view }: { view: FleetBotView }) {
         <div className="hairline-t mt-4 flex items-center justify-between pt-4">
           <DepInline label="Postgres" ok={checks?.postgres ?? false} />
           <DepInline label="Redis" ok={checks?.redis ?? false} />
-          <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[var(--fg-3)]">
-            <Icon name="chevronRight" size={12} /> open
+          <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[var(--fg-3)] transition-colors group-hover:text-[var(--fg-1)]">
+            <Icon
+              name="chevronRight"
+              size={12}
+              className="transition-transform duration-200 group-hover:translate-x-0.5"
+            />{" "}
+            open
           </span>
         </div>
       </div>

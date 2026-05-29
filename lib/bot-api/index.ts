@@ -1,5 +1,7 @@
 import "server-only";
 
+import { cache } from "react";
+
 import { type BotConnection, botFetch, botFetchJson } from "./client";
 import {
   HealthRawSchema,
@@ -68,8 +70,12 @@ async function readHealth(conn: BotConnection, path: string): Promise<HealthRaw>
  * `/health/ready` when the first body has no checks. A genuinely unreachable bot
  * makes botFetch throw (→ surfaced as "Unreachable"); a reachable bot that simply
  * reports no checks renders as degraded rather than crashing.
+ *
+ * Wrapped in React `cache()` so callers sharing a `conn` reference within one
+ * server render (the layout's two status badges and the overview health card all
+ * pass the cached `getBotConnection` result) dedupe to a single /health round-trip.
  */
-export async function getHealth(conn: BotConnection): Promise<Health> {
+export const getHealth = cache(async (conn: BotConnection): Promise<Health> => {
   let raw = await readHealth(conn, "/health");
   if (!hasChecks(raw)) {
     const ready = await readHealth(conn, "/health/ready");
@@ -80,7 +86,7 @@ export async function getHealth(conn: BotConnection): Promise<Health> {
   const redis = depState(checks.redis);
   const status = postgres === "ok" && redis === "ok" ? "healthy" : "degraded";
   return { status, checks: { postgres, redis } };
-}
+});
 
 export function getOverview(conn: BotConnection): Promise<Overview> {
   return botFetchJson(conn, "/admin/overview", OverviewSchema);

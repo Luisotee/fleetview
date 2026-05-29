@@ -163,11 +163,29 @@
     var(--bg-1);
   border: 1px solid var(--line);
   border-radius: 12px;
+  /* Color/shadow only — .card is used on static containers too, so no transform here. */
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
 .card-2 {
   background: var(--bg-2);
   border: 1px solid var(--line);
   border-radius: 10px;
+}
+
+/* Opt-in for clickable cards (bot card, add-bot, KB dropzone): a subtle lift on
+   hover and a press on click. Only ever used on LEAF cards — never an ancestor of
+   the sticky tab rail, whose containing block a transform would break. */
+.card-interactive {
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.card-interactive:hover {
+  transform: translateY(-2px);
+  border-color: var(--line-2);
+  box-shadow: 0 6px 20px -10px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.02);
+}
+.card-interactive:active {
+  transform: translateY(0);
+  transition-duration: 0.08s;
 }
 .hairline {
   border: 1px solid var(--line);
@@ -193,9 +211,14 @@
   font-size: 13px;
   font-weight: 500;
   border: 1px solid transparent;
-  transition: 0.12s;
+  /* Split out transform so the press reads snappier than the color fade. */
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease,
+    transform 0.08s ease;
   user-select: none;
   white-space: nowrap;
+}
+.btn:active:not(:disabled) {
+  transform: translateY(0.5px) scale(0.99);
 }
 .btn-primary {
   background: #e7ecf3;
@@ -250,6 +273,7 @@
   color: var(--fg-0);
   font-size: 13px;
   outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 .input:focus {
   border-color: #3a4970;
@@ -399,4 +423,62 @@ textarea.input {
 }
 .bubble p:last-child {
   margin-bottom: 0;
+}
+
+/* Entrance: a single orchestrated "content settles in" reveal. Applied to leaf
+   items only (fleet cards, overview KPIs) with index-based animation-delay. The
+   `both` fill keeps the start state during the delay (no flash of final state). */
+@keyframes fade-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.fade-rise {
+  animation: fade-rise 0.26s ease both;
+}
+
+/* Active tab underline grows from center on each route change (the span remounts). */
+@keyframes tab-underline-in {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.tab-underline {
+  transform-origin: center;
+  animation: tab-underline-in 0.2s ease both;
+}
+
+/* Respect users who prefer reduced motion: neutralize entrance/transform motion and
+   freeze infinite loops, but keep color/border feedback. !important so these win over
+   the unlayered bespoke rules above. */
+@media (prefers-reduced-motion: reduce) {
+  .fade-rise {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .tab-underline {
+    animation: none !important;
+    transform: scaleX(1) !important;
+  }
+  .card-interactive,
+  .card-interactive:hover,
+  .card-interactive:active,
+  .btn:active:not(:disabled) {
+    transform: none !important;
+  }
+  .spin,
+  .shimmer,
+  .dot-pulse-warn,
+  .dot-pulse-bad {
+    animation: none !important;
+  }
 }

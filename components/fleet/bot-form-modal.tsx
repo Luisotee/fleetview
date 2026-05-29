@@ -72,7 +72,7 @@ export function BotFormModal({
           <Button variant="ghost" onClick={onClose} disabled={pending}>
             Cancel
           </Button>
-          <Button variant="primary" icon="link" type="submit" form={formId} disabled={pending}>
+          <Button variant="primary" icon="link" type="submit" form={formId} loading={pending}>
             {pending ? "Saving…" : isEdit ? "Save changes" : "Connect"}
           </Button>
         </>

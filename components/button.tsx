@@ -19,6 +19,8 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   size?: Size;
   icon?: string;
   iconRight?: string;
+  /** Swap the leading icon for a spinner and disable while an action is in flight. */
+  loading?: boolean;
   children?: ReactNode;
 };
 
@@ -27,6 +29,7 @@ export function Button({
   size = "md",
   icon,
   iconRight,
+  loading = false,
   children,
   className = "",
   disabled,
@@ -34,14 +37,19 @@ export function Button({
   ...rest
 }: ButtonProps) {
   const iconSize = size === "xs" ? 13 : 14;
+  const isDisabled = disabled || loading;
   return (
     <button
       type={type}
-      disabled={disabled}
-      className={cn("btn", VARIANT[variant], SIZE[size], disabled && "opacity-40 cursor-not-allowed", className)}
+      disabled={isDisabled}
+      className={cn("btn", VARIANT[variant], SIZE[size], isDisabled && "opacity-40 cursor-not-allowed", className)}
       {...rest}
     >
-      {icon && <Icon name={icon} size={iconSize} />}
+      {loading ? (
+        <Icon name="loader" size={iconSize} className="spin" />
+      ) : (
+        icon && <Icon name={icon} size={iconSize} />
+      )}
       {children}
       {iconRight && <Icon name={iconRight} size={iconSize} />}
     </button>
