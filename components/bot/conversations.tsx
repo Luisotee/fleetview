@@ -170,8 +170,11 @@ export function Conversations({
   const olderRemaining = Math.max(0, msgTotal - msgs.length);
   const isGroup = active?.conversation_type === "group";
 
+  // Phones fill the viewport below the chrome: 132px = 52 app bar + 24 page padding +
+  // 56 bottom nav; the safe-area insets cover the notch / home indicator on real devices.
+  // Desktop keeps the original master/detail height.
   return (
-    <div className="grid h-[calc(100dvh_-_132px)] grid-cols-1 md:h-[calc(100vh_-_220px)] lg:grid-cols-[360px_1fr]">
+    <div className="grid h-[calc(100dvh_-_132px_-_env(safe-area-inset-top)_-_env(safe-area-inset-bottom))] grid-cols-1 md:h-[calc(100vh_-_220px)] lg:grid-cols-[360px_1fr]">
       {/* Conversation list (phones: hidden once a thread is open) */}
       <div
         className={cn(

@@ -40,39 +40,43 @@ export default async function BotLayout({
   ];
 
   return (
-    <div className="flex h-full flex-col">
+    // min-h-full (not h-full): fills the viewport on short pages, but grows to content
+    // height on long ones so the sticky desktop tab rail / mobile app bar pin across the
+    // full scroll instead of releasing once the column's box scrolls past.
+    <div className="flex min-h-full flex-col">
       {/* Phones: compact app bar with back chevron. Desktop chrome is hidden below. */}
       <MobileBotBar bot={bot} status={status} />
 
-      {/* Desktop chrome: big header (scrolls away) + sticky tab rail. Hidden on phones. */}
-      <div className="hidden md:block">
-        <div className="px-6 pb-0 pt-5">
-          <div className="flex items-start gap-4">
-            <BotAvatar name={bot.name} color={bot.avatarColor} size={48} ring />
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-3">
-                <h1 className="text-[22px] font-semibold tracking-tight">{bot.name}</h1>
-                <StatusBadge status={status} />
-              </div>
-              {bot.description && (
-                <div className="mt-1 max-w-2xl text-[13px] text-[var(--fg-2)]">{bot.description}</div>
-              )}
-              <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                {bot.channels.map((c) => (
-                  <ChannelPill key={c} channel={c} />
-                ))}
-                <span className="font-mono text-[11.5px] text-[var(--fg-3)]">{bot.baseUrl}</span>
-              </div>
+      {/* Desktop: big header (scrolls away). Hidden on phones. */}
+      <div className="hidden px-6 pb-0 pt-5 md:block">
+        <div className="flex items-start gap-4">
+          <BotAvatar name={bot.name} color={bot.avatarColor} size={48} ring />
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="text-[22px] font-semibold tracking-tight">{bot.name}</h1>
+              <StatusBadge status={status} />
+            </div>
+            {bot.description && (
+              <div className="mt-1 max-w-2xl text-[13px] text-[var(--fg-2)]">{bot.description}</div>
+            )}
+            <div className="mt-2.5 flex flex-wrap items-center gap-2">
+              {bot.channels.map((c) => (
+                <ChannelPill key={c} channel={c} />
+              ))}
+              <span className="font-mono text-[11.5px] text-[var(--fg-3)]">{bot.baseUrl}</span>
             </div>
           </div>
         </div>
+      </div>
 
-        <div
-          className="hairline-b sticky top-0 z-10 px-6 pt-4"
-          style={{ background: "rgba(8,9,11,0.85)", backdropFilter: "blur(10px)" }}
-        >
-          <TabNav botId={bot.id} tabs={tabs} />
-        </div>
+      {/* Desktop: sticky tab rail. Must be a direct child of the full-height column so
+          `position: sticky` pins across the whole scroll — a too-short wrapper (e.g. one
+          that holds only the header + rail) would release it past the header. Hidden on phones. */}
+      <div
+        className="hairline-b sticky top-0 z-10 hidden px-6 pt-4 md:block"
+        style={{ background: "rgba(8,9,11,0.85)", backdropFilter: "blur(10px)" }}
+      >
+        <TabNav botId={bot.id} tabs={tabs} />
       </div>
 
       <div>{children}</div>

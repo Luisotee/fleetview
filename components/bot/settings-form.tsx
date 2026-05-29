@@ -374,6 +374,8 @@ export function SettingsForm({ botId, initial }: { botId: string; initial: Setti
       </div>
 
       {pendingKeys.length > 0 && (
+        // Phones: float above the bottom tab nav (76px = 56 nav + ~20 gap, plus the
+        // home-indicator inset); desktop pins to bottom-6.
         <div className="fixed bottom-[calc(76px+env(safe-area-inset-bottom))] left-1/2 z-30 w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 sm:w-auto md:bottom-6">
           <div
             className="card flex items-center justify-between gap-3 px-4 py-2.5 shadow-2xl sm:justify-start sm:gap-4"

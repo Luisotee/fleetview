@@ -9,6 +9,7 @@ import {
   BotAvatar,
   ChannelPill,
   KPI,
+  MiniStat,
   STATUS_META,
   StatusBadge,
   type Status,
@@ -18,22 +19,11 @@ import { getBot, getBotConnection } from "@/lib/registry";
 
 export const dynamic = "force-dynamic";
 
-/** Compact number for the phone KPI tiles (full numbers overflow ~104px cells). */
+/** Compact number for the phone stat tiles (full numbers overflow ~104px cells). */
 function abbrev(n: number): string {
   if (n < 1000) return n.toLocaleString();
   if (n < 1_000_000) return `${(n / 1000).toFixed(1)}k`;
   return `${(n / 1_000_000).toFixed(1)}M`;
-}
-
-/** Phone-only KPI tile — denser than the desktop {@link KPI} card. */
-function MiniTile({ label, value, sub }: { label: string; value: string; sub: string }) {
-  return (
-    <div className="card px-3 py-2.5">
-      <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--fg-3)]">{label}</div>
-      <div className="mt-0.5 font-mono text-[18px] font-semibold tabular-nums tracking-tight">{value}</div>
-      <div className="mt-0.5 truncate text-[10px] text-[var(--fg-3)]">{sub}</div>
-    </div>
-  );
 }
 
 function DepRow({ name, state, hint }: { name: string; state: DepState; hint: string }) {
@@ -130,19 +120,15 @@ export default async function OverviewPage({ params }: { params: Promise<{ botId
 
       {/* Lifetime totals — compact 3-up tiles on phones, full KPI cards on desktop. */}
       <div className="mb-4 grid grid-cols-3 gap-2 md:hidden">
-        <MiniTile
-          label="Users"
-          value={overview?.ok ? overview.data.users.toLocaleString() : "—"}
-          sub="lifetime"
-        />
-        <MiniTile
+        <MiniStat label="Users" value={overview?.ok ? abbrev(overview.data.users) : "—"} sub="lifetime" />
+        <MiniStat
           label="Msgs"
           value={overview?.ok ? abbrev(overview.data.messages) : "—"}
           sub="user + bot"
         />
-        <MiniTile
+        <MiniStat
           label="KB"
-          value={overview?.ok ? overview.data.knowledge_base_documents.toLocaleString() : "—"}
+          value={overview?.ok ? abbrev(overview.data.knowledge_base_documents) : "—"}
           sub="indexed"
         />
       </div>

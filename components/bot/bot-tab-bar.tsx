@@ -26,7 +26,6 @@ export function BotTabBar({ botId, tabs }: { botId: string; tabs: TabDef[] }) {
         borderTop: "1px solid var(--line)",
         paddingBottom: "env(safe-area-inset-bottom)",
       }}
-      role="tablist"
     >
       <div className="flex items-stretch" style={{ height: 56 }}>
         {tabs.map((t) => {
@@ -36,8 +35,7 @@ export function BotTabBar({ botId, tabs }: { botId: string; tabs: TabDef[] }) {
             <Link
               key={t.segment || "overview"}
               href={href}
-              role="tab"
-              aria-selected={active}
+              aria-current={active ? "page" : undefined}
               className="flex flex-1 flex-col items-center justify-center gap-0.5 transition-colors"
               style={{ color: active ? "var(--fg-0)" : "var(--fg-3)" }}
             >

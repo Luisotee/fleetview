@@ -8,7 +8,7 @@ import { Button } from "@/components/button";
 import { Icon } from "@/components/icon";
 import { IconButton } from "@/components/button";
 import { Modal } from "@/components/modal";
-import { KPI, StatusBadge } from "@/components/primitives";
+import { KPI, MiniStat, StatusBadge } from "@/components/primitives";
 import { deleteKbAction, uploadKbAction } from "@/lib/actions/kb";
 import type { KbDocument } from "@/lib/bot-api";
 
@@ -46,17 +46,6 @@ function KbStatusBadge({ status }: { status: KbDocument["status"] }) {
       <Icon name="clock" size={11} />
       Pending
     </span>
-  );
-}
-
-/** Phone-only compact stat tile (the desktop KPI labels are too long 3-up). */
-function KbTile({ label, value, sub }: { label: string; value: string; sub: string }) {
-  return (
-    <div className="card px-3 py-2.5">
-      <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--fg-3)]">{label}</div>
-      <div className="mt-0.5 font-mono text-[18px] font-semibold tabular-nums tracking-tight">{value}</div>
-      <div className="mt-0.5 truncate text-[10px] text-[var(--fg-3)]">{sub}</div>
-    </div>
   );
 }
 
@@ -120,9 +109,9 @@ export function KnowledgeBase({
     <div className="mx-auto max-w-[1400px] px-4 pb-24 pt-6 md:px-6 md:pb-6">
       {/* Phones: compact 3-up stats. */}
       <div className="mb-4 grid grid-cols-3 gap-2 md:hidden">
-        <KbTile label="Total" value={total.toLocaleString()} sub="documents" />
-        <KbTile label="Ready" value={(counts.completed ?? 0).toLocaleString()} sub="indexed" />
-        <KbTile label="Queue" value={(counts.processing ?? 0).toLocaleString()} sub="processing" />
+        <MiniStat label="Total" value={total.toLocaleString()} sub="documents" />
+        <MiniStat label="Ready" value={(counts.completed ?? 0).toLocaleString()} sub="indexed" />
+        <MiniStat label="Queue" value={(counts.processing ?? 0).toLocaleString()} sub="processing" />
       </div>
       {/* Desktop: KPI cards. */}
       <div className="mb-5 hidden grid-cols-2 gap-3 md:grid lg:grid-cols-3">
