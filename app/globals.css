@@ -133,6 +133,13 @@
   ::selection {
     background: rgba(91, 140, 255, 0.35);
   }
+  /* Tailwind v4 Preflight sets buttons to cursor:default; restore the pointer.
+     Kept in @layer base so utilities (e.g. cursor-not-allowed on disabled
+     buttons) still win. */
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
 }
 
 /* ──────────────────────────────────────────────────────────────────────────
