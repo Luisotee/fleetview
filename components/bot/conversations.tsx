@@ -7,6 +7,7 @@ import { Icon } from "@/components/icon";
 import { BotAvatar, ChannelPill, EmptyState } from "@/components/primitives";
 import { loadMessagesAction, loadUsersAction } from "@/lib/actions/conversations";
 import type { Message, UserSummary, UsersResponse } from "@/lib/bot-api";
+import { cn } from "@/lib/utils";
 
 const MSG_PAGE = 50;
 
@@ -99,6 +100,10 @@ export function Conversations({
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [q, setQ] = useState("");
 
+  // On phones the list and transcript are separate screens; `view` picks which
+  // one is on top. At md+ both panels show together, so `view` is inert there.
+  const [view, setView] = useState<"list" | "thread">("list");
+
   const [activeJid, setActiveJid] = useState<string | undefined>(initial.users[0]?.whatsapp_jid);
   const active = users.find((u) => u.whatsapp_jid === activeJid);
 
@@ -147,6 +152,7 @@ export function Conversations({
       setActiveJid(jid);
       setMsgs([]);
       setMsgTotal(0);
+      setView("thread"); // phones: navigate to the transcript screen
       void loadTranscript(jid, 0);
     },
     [loadTranscript],
@@ -164,10 +170,18 @@ export function Conversations({
   const olderRemaining = Math.max(0, msgTotal - msgs.length);
   const isGroup = active?.conversation_type === "group";
 
+  // Phones fill the viewport below the chrome: 132px = 52 app bar + 24 page padding +
+  // 56 bottom nav; the safe-area insets cover the notch / home indicator on real devices.
+  // Desktop keeps the original master/detail height.
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[360px_1fr]" style={{ height: "calc(100vh - 220px)" }}>
-      {/* Conversation list */}
-      <div className="card mb-4 flex max-h-full flex-col overflow-hidden lg:mb-0 lg:mr-4">
+    <div className="grid h-[calc(100dvh_-_132px_-_env(safe-area-inset-top)_-_env(safe-area-inset-bottom))] grid-cols-1 md:h-[calc(100vh_-_220px)] lg:grid-cols-[360px_1fr]">
+      {/* Conversation list (phones: hidden once a thread is open) */}
+      <div
+        className={cn(
+          "card mb-4 flex max-h-full flex-col overflow-hidden max-md:h-full lg:mb-0 lg:mr-4",
+          view === "thread" && "max-md:hidden",
+        )}
+      >
         <div className="hairline-b flex flex-col gap-2.5 px-4 py-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -223,13 +237,26 @@ export function Conversations({
         </div>
       </div>
 
-      {/* Transcript */}
+      {/* Transcript (phones: shown only after a conversation is opened) */}
       {active ? (
-        <div className="card flex flex-col overflow-hidden">
-          <div className="hairline-b flex items-center justify-between gap-4 px-5 py-3">
+        <div
+          className={cn(
+            "card flex flex-col overflow-hidden max-md:h-full",
+            view === "list" && "max-md:hidden",
+          )}
+        >
+          <div className="hairline-b flex items-center justify-between gap-3 px-4 py-3 md:gap-4 md:px-5">
             <div className="flex min-w-0 items-center gap-3">
+              <button
+                onClick={() => setView("list")}
+                aria-label="Back to conversations"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[var(--fg-1)] transition-colors hover:bg-[var(--bg-2)] hover:text-[var(--fg-0)] md:hidden"
+                style={{ border: "1px solid var(--line)" }}
+              >
+                <Icon name="chevronLeft" size={18} />
+              </button>
               <div
-                className="flex h-9 w-9 items-center justify-center rounded-xl"
+                className="flex h-9 w-9 items-center justify-center rounded-xl max-md:hidden"
                 style={{ background: "var(--bg-2)", border: "1px solid var(--line)" }}
               >
                 <Icon name={isGroup ? "users" : "user"} size={16} className="text-[var(--fg-2)]" />
@@ -249,7 +276,7 @@ export function Conversations({
             </div>
           </div>
 
-          <div ref={scrollRef} className="scroll grid-bg flex-1 space-y-4 overflow-y-auto px-6 py-5" style={{ backgroundColor: "var(--bg-0)" }}>
+          <div ref={scrollRef} className="scroll grid-bg flex-1 space-y-4 overflow-y-auto px-4 py-4 md:px-6 md:py-5" style={{ backgroundColor: "var(--bg-0)" }}>
             {olderRemaining > 0 && (
               <div className="flex justify-center">
                 <button
@@ -284,7 +311,12 @@ export function Conversations({
           </div>
         </div>
       ) : (
-        <div className="card flex items-center justify-center">
+        <div
+          className={cn(
+            "card flex items-center justify-center max-md:h-full",
+            view === "list" && "max-md:hidden",
+          )}
+        >
           <EmptyState icon="message" title="Select a conversation" hint="Pick a conversation from the list to view its transcript." />
         </div>
       )}

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { Icon } from "@/components/icon";
+import { cn } from "@/lib/utils";
 
 type TopBarUser = { name: string; email: string; role: string };
 
@@ -18,7 +19,12 @@ export function TopBar({ user }: { user: TopBarUser }) {
 
   return (
     <header
-      className="hairline-b flex shrink-0 items-center justify-between px-6"
+      className={cn(
+        "hairline-b flex shrink-0 items-center justify-between px-4 md:px-6",
+        // Inside a bot page the mobile layout supplies its own compact app bar,
+        // so the global brand bar is desktop-only there.
+        inBot && "max-md:hidden",
+      )}
       style={{ height: 58, background: "rgba(11,13,17,0.75)", backdropFilter: "blur(10px)" }}
     >
       <div className="flex min-w-0 items-center gap-3">

@@ -8,7 +8,7 @@ import { Button } from "@/components/button";
 import { Icon } from "@/components/icon";
 import { IconButton } from "@/components/button";
 import { Modal } from "@/components/modal";
-import { KPI, StatusBadge } from "@/components/primitives";
+import { KPI, MiniStat, StatusBadge } from "@/components/primitives";
 import { deleteKbAction, uploadKbAction } from "@/lib/actions/kb";
 import type { KbDocument } from "@/lib/bot-api";
 
@@ -106,8 +106,15 @@ export function KnowledgeBase({
   };
 
   return (
-    <div className="mx-auto max-w-[1400px] px-6 py-6">
-      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-3">
+    <div className="mx-auto max-w-[1400px] px-4 pb-24 pt-6 md:px-6 md:pb-6">
+      {/* Phones: compact 3-up stats. */}
+      <div className="mb-4 grid grid-cols-3 gap-2 md:hidden">
+        <MiniStat label="Total" value={total.toLocaleString()} sub="documents" />
+        <MiniStat label="Ready" value={(counts.completed ?? 0).toLocaleString()} sub="indexed" />
+        <MiniStat label="Queue" value={(counts.processing ?? 0).toLocaleString()} sub="processing" />
+      </div>
+      {/* Desktop: KPI cards. */}
+      <div className="mb-5 hidden grid-cols-2 gap-3 md:grid lg:grid-cols-3">
         <KPI
           label="Documents"
           value={total.toLocaleString()}
@@ -132,19 +139,19 @@ export function KnowledgeBase({
         className="card w-full cursor-pointer text-left transition-all hover:border-[var(--line-2)]"
         style={{ borderStyle: "dashed" }}
       >
-        <div className="flex items-center justify-between gap-5 p-5">
-          <div className="flex items-center gap-4">
+        <div className="flex items-center justify-between gap-4 p-4 md:gap-5 md:p-5">
+          <div className="flex items-center gap-3 md:gap-4">
             <div className="rounded-xl p-3" style={{ background: "rgba(91,140,255,0.10)", border: "1px solid rgba(91,140,255,0.25)" }}>
               <Icon name={uploading ? "loader" : "upload"} size={18} className={`text-[#a8c0ff] ${uploading ? "spin" : ""}`} />
             </div>
             <div>
               <div className="text-[14px] font-semibold tracking-tight">Upload PDF</div>
               <div className="mt-0.5 text-[12.5px] text-[var(--fg-2)]">
-                {uploading ? "Uploading…" : "Click to select a PDF. Parsed and indexed asynchronously."}
+                {uploading ? "Uploading…" : "Tap to select a PDF. Parsed and indexed asynchronously."}
               </div>
             </div>
           </div>
-          <span className="btn btn-primary">
+          <span className="btn btn-primary shrink-0">
             <Icon name="plus" size={14} /> Select file
           </span>
         </div>
@@ -158,7 +165,51 @@ export function KnowledgeBase({
             <span className="font-mono text-[11.5px] text-[var(--fg-3)]">{total.toLocaleString()}</span>
           </div>
         </div>
-        <div className="scroll overflow-x-auto">
+        {/* Phones: document cards (the table overflows on small screens). */}
+        <div className="md:hidden">
+          {docs.length === 0 && (
+            <div className="px-4 py-10 text-center text-[12.5px] text-[var(--fg-3)]">
+              No documents yet. Upload a PDF to build the knowledge base.
+            </div>
+          )}
+          {docs.map((doc) => (
+            <div key={doc.id} className="hairline-b flex items-start gap-2.5 px-4 py-3 last:border-b-0">
+              <div
+                className="shrink-0 rounded-md p-2"
+                style={{ background: "rgba(239,107,107,0.10)", color: "#fca5a5" }}
+              >
+                <Icon name="pdf" size={16} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="break-words text-[12.5px] font-semibold leading-snug">
+                  {doc.original_filename}
+                </div>
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <KbStatusBadge status={doc.status} />
+                  {(doc.status === "completed" || doc.status === "partial") && (
+                    <span className="font-mono text-[10.5px] text-[var(--fg-3)]">
+                      {doc.chunk_count.toLocaleString()} chunks
+                    </span>
+                  )}
+                  <span className="font-mono text-[10.5px] text-[var(--fg-3)]">
+                    {fmtBytes(doc.file_size_bytes)}
+                  </span>
+                  <span className="font-mono text-[10.5px] text-[var(--fg-3)]">{fmtDate(doc.upload_date)}</span>
+                </div>
+                {doc.error_message && (
+                  <div className="mt-1 font-mono text-[11px] leading-snug text-rose-300/90">
+                    <Icon name="alert" size={11} className="mr-1 inline -translate-y-px" />
+                    {doc.error_message}
+                  </div>
+                )}
+              </div>
+              <IconButton icon="trash" title="Delete" size={28} onClick={() => setPendingDelete(doc)} />
+            </div>
+          ))}
+        </div>
+
+        {/* Desktop: full table. */}
+        <div className="scroll hidden overflow-x-auto md:block">
           <table className="w-full text-[12.5px]">
             <thead>
               <tr className="bg-[var(--bg-2)]/30 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--fg-3)]">

@@ -133,7 +133,7 @@ function SettingControl({
   if (item.choices && item.choices.length > 0) {
     return (
       <select
-        className="input min-w-[200px] cursor-pointer pr-8 font-mono"
+        className="input min-w-[200px] max-w-full cursor-pointer pr-8 font-mono"
         value={String(value ?? "")}
         onChange={(e) => onChange(e.target.value)}
       >
@@ -149,7 +149,7 @@ function SettingControl({
     return (
       <input
         type="number"
-        className="input w-[140px] font-mono"
+        className="input w-[140px] max-w-full font-mono"
         value={value === null ? "" : Number(value)}
         onChange={(e) => onChange(e.target.value === "" ? 0 : parseInt(e.target.value, 10))}
       />
@@ -158,7 +158,7 @@ function SettingControl({
   if (item.type === "float") {
     const num = typeof value === "number" ? value : Number(value ?? 0);
     return (
-      <div className="flex w-[260px] items-center gap-3">
+      <div className="flex w-[260px] max-w-full items-center gap-3">
         <input
           type="range"
           min={0}
@@ -176,7 +176,7 @@ function SettingControl({
   }
   return (
     <input
-      className="input w-[260px] font-mono"
+      className="input w-[260px] max-w-full font-mono"
       value={String(value ?? "")}
       onChange={(e) => onChange(e.target.value)}
     />
@@ -213,7 +213,7 @@ function SettingRow({
   const overridden = item.source === "override";
 
   return (
-    <div className="hairline-b grid grid-cols-1 items-start gap-4 px-5 py-4 last:border-b-0 lg:grid-cols-[1fr_auto]">
+    <div className="hairline-b grid grid-cols-1 items-start gap-4 px-4 py-4 last:border-b-0 md:px-5 lg:grid-cols-[1fr_auto]">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2.5">
           <code className="font-mono text-[12.5px] font-semibold tracking-tight text-[var(--fg-0)]">{item.key}</code>
@@ -349,7 +349,7 @@ export function SettingsForm({ botId, initial }: { botId: string; initial: Setti
   const discard = () => setPending({});
 
   return (
-    <div className="mx-auto max-w-[1200px] px-6 pb-32 pt-6">
+    <div className="mx-auto max-w-[1200px] px-4 pb-32 pt-6 md:px-6">
       <div className="space-y-5">
         {groups.map(([cat, settings]) => (
           <div key={cat} className="card overflow-hidden">
@@ -374,9 +374,11 @@ export function SettingsForm({ botId, initial }: { botId: string; initial: Setti
       </div>
 
       {pendingKeys.length > 0 && (
-        <div className="fixed bottom-6 left-1/2 z-30 -translate-x-1/2">
+        // Phones: float above the bottom tab nav (76px = 56 nav + ~20 gap, plus the
+        // home-indicator inset); desktop pins to bottom-6.
+        <div className="fixed bottom-[calc(76px+env(safe-area-inset-bottom))] left-1/2 z-30 w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 sm:w-auto md:bottom-6">
           <div
-            className="card flex items-center gap-4 px-4 py-2.5 shadow-2xl"
+            className="card flex items-center justify-between gap-3 px-4 py-2.5 shadow-2xl sm:justify-start sm:gap-4"
             style={{ background: "rgba(22,26,34,0.92)", backdropFilter: "blur(12px)", border: "1px solid var(--line-2)" }}
           >
             <div className="flex items-center gap-2 text-[12.5px]">
@@ -385,7 +387,9 @@ export function SettingsForm({ botId, initial }: { botId: string; initial: Setti
                 <span className="font-semibold">{pendingKeys.length}</span> pending change
                 {pendingKeys.length > 1 ? "s" : ""}
               </span>
-              <span className="font-mono text-[11px] text-[var(--fg-3)]">PATCH /admin/settings</span>
+              <span className="hidden font-mono text-[11px] text-[var(--fg-3)] sm:inline">
+                PATCH /admin/settings
+              </span>
             </div>
             <div className="flex items-center gap-2">
               <Button size="sm" variant="ghost" onClick={discard} disabled={saving}>

@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 
 import { Icon } from "@/components/icon";
 
-export type TabDef = { segment: string; label: string; icon: string };
+export type TabDef = { segment: string; label: string; icon: string; shortLabel?: string };
 
 /** Underlined tab bar; each tab is a route under /bots/[botId]. */
 export function TabNav({ botId, tabs }: { botId: string; tabs: TabDef[] }) {

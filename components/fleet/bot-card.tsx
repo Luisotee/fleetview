@@ -42,7 +42,7 @@ export function BotCard({ view }: { view: FleetBotView }) {
         className="absolute inset-x-0 top-0 h-px"
         style={{ background: `linear-gradient(90deg, transparent, ${m.color}AA 50%, transparent)` }}
       />
-      <div className="p-5">
+      <div className="p-4 md:p-5">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <BotAvatar name={bot.name} color={bot.avatarColor} size={40} />

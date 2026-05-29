@@ -188,6 +188,25 @@ export function KPI({
   );
 }
 
+/** Denser stat tile than {@link KPI} — used in the mobile 3-up stat strips. */
+export function MiniStat({
+  label,
+  value,
+  sub,
+}: {
+  label: string;
+  value: ReactNode;
+  sub?: ReactNode;
+}) {
+  return (
+    <div className="card px-3 py-2.5">
+      <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--fg-3)]">{label}</div>
+      <div className="mt-0.5 font-mono text-[18px] font-semibold tabular-nums tracking-tight">{value}</div>
+      {sub && <div className="mt-0.5 truncate text-[10px] text-[var(--fg-3)]">{sub}</div>}
+    </div>
+  );
+}
+
 export function BotAvatar({
   name,
   color = "#5b8cff",
