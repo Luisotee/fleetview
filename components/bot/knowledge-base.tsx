@@ -12,6 +12,7 @@ import { Modal } from "@/components/modal";
 import { KPI, MiniStat, StatusBadge } from "@/components/primitives";
 import { deleteKbAction, uploadKbAction } from "@/lib/actions/kb";
 import type { KbDocument } from "@/lib/bot-api";
+import { KB_MAX_FILE_SIZE_BYTES } from "@/lib/bots-shared";
 
 function fmtBytes(n: number | null | undefined): string {
   if (n == null) return "—";
@@ -81,17 +82,28 @@ export function KnowledgeBase({
 
   const onFile = (file: File | undefined) => {
     if (!file) return;
+    if (file.size > KB_MAX_FILE_SIZE_BYTES) {
+      toast.error(t("fileTooLarge", { max: KB_MAX_FILE_SIZE_BYTES / (1024 * 1024) }));
+      if (fileRef.current) fileRef.current.value = "";
+      return;
+    }
     const form = new FormData();
     form.append("file", file);
     startUpload(async () => {
-      const res = await uploadKbAction(botId, form);
-      if (res.ok) {
-        toast.success(res.message || t("uploadToast"));
-        router.refresh();
-      } else {
-        toast.error(res.error);
+      try {
+        const res = await uploadKbAction(botId, form);
+        if (res.ok) {
+          toast.success(res.message || t("uploadToast"));
+          router.refresh();
+        } else {
+          toast.error(res.error);
+        }
+      } catch (err) {
+        console.error("KB upload failed", err);
+        toast.error(t("uploadFailed"));
+      } finally {
+        if (fileRef.current) fileRef.current.value = "";
       }
-      if (fileRef.current) fileRef.current.value = "";
     });
   };
 

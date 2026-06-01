@@ -210,6 +210,8 @@
     "colSize": "Tamaño",
     "chunksCount": "{count, plural, one {# fragmento} other {# fragmentos}}",
     "uploadToast": "Subida aceptada — procesando en segundo plano",
+    "fileTooLarge": "Archivo demasiado grande. El tamaño máximo es {max} MB.",
+    "uploadFailed": "Error al subir — por favor, inténtalo de nuevo.",
     "removedToast": "Se eliminó \"{name}\"",
     "removeTitle": "Eliminar documento",
     "removeDoc": "Eliminar documento",
