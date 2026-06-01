@@ -1,0 +1,152 @@
+"use server";
+
+import { randomUUID } from "node:crypto";
+
+import { eq } from "drizzle-orm";
+import { getTranslations } from "next-intl/server";
+import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
+import { z } from "zod";
+
+import { auth } from "@/lib/auth";
+import { requireAdmin } from "@/lib/current-user";
+import { db } from "@/lib/db";
+import { invitations } from "@/lib/db/schema";
+import { writeAudit } from "@/lib/registry";
+
+export type ActionState = { ok: boolean; error?: string };
+/** createInviteAction additionally returns the new token so the UI can build the link. */
+export type CreateInviteState = ActionState & { token?: string };
+
+type ErrorT = Awaited<ReturnType<typeof getTranslations<"Errors">>>;
+
+// Map a thrown Error to a localized message. "forbidden"/"unauthenticated" are
+// Error keys from current-user guards; anything else (e.g. a Better Auth API
+// error) is surfaced verbatim.
+function errMsg(err: unknown, t: ErrorT): string {
+  if (err instanceof Error) {
+    if (err.message === "forbidden" || err.message === "unauthenticated") {
+      return t(err.message as Parameters<ErrorT>[0]);
+    }
+    return err.message;
+  }
+  return t("actionFailed");
+}
+
+function firstError(t: ErrorT, parsed: z.ZodError): string {
+  const key = parsed.issues[0]?.message ?? "invalidInput";
+  return t(key as Parameters<ErrorT>[0]);
+}
+
+const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+
+const createSchema = z.object({
+  email: z.string().trim().email("emailInvalid"),
+  role: z.enum(["admin", "member"]),
+});
+
+const acceptSchema = z.object({
+  username: z.string().trim().min(3, "usernameTooShort").max(30, "usernameTooLong"),
+  name: z.string().trim().min(1, "nameRequired"),
+  password: z.string().min(8, "passwordTooShort"),
+});
+
+/** Admin-only: create a one-time invite and return its token for the copy-link UI. */
+export async function createInviteAction(
+  _prev: CreateInviteState,
+  formData: FormData,
+): Promise<CreateInviteState> {
+  const t = await getTranslations("Errors");
+  try {
+    const admin = await requireAdmin();
+    const parsed = createSchema.safeParse({
+      email: String(formData.get("email") ?? ""),
+      role: String(formData.get("role") ?? "member"),
+    });
+    if (!parsed.success) return { ok: false, error: firstError(t, parsed.error) };
+
+    const email = parsed.data.email.toLowerCase();
+    const token = randomUUID();
+    await db.insert(invitations).values({
+      email,
+      role: parsed.data.role,
+      token,
+      invitedBy: admin.id,
+      expiresAt: new Date(Date.now() + INVITE_TTL_MS),
+    });
+    await writeAudit({
+      botId: null,
+      actor: admin.email,
+      action: "member.invite",
+      meta: { email, role: parsed.data.role },
+    });
+    revalidatePath("/members");
+    return { ok: true, token };
+  } catch (err) {
+    return { ok: false, error: errMsg(err, t) };
+  }
+}
+
+/**
+ * Public: accept an invite. Validates the token, then signs the invitee up via
+ * Better Auth — the invite-only gate (lib/auth-options.ts) double-checks the
+ * email has a pending invite, assigns the invited role, and marks it consumed.
+ * `signUpEmail` auto-signs-in; `nextCookies()` writes the session cookie.
+ */
+export async function acceptInviteAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const t = await getTranslations("Errors");
+  const token = String(formData.get("token") ?? "");
+  const parsed = acceptSchema.safeParse({
+    username: String(formData.get("username") ?? ""),
+    name: String(formData.get("name") ?? ""),
+    password: String(formData.get("password") ?? ""),
+  });
+  if (!parsed.success) return { ok: false, error: firstError(t, parsed.error) };
+
+  const [invite] = await db
+    .select()
+    .from(invitations)
+    .where(eq(invitations.token, token))
+    .limit(1);
+  if (!invite || invite.acceptedAt !== null || invite.expiresAt < new Date()) {
+    return { ok: false, error: t("inviteInvalid") };
+  }
+
+  try {
+    // `username` is accepted by the sign-up endpoint (username plugin) but isn't
+    // in the inferred body type; passing a typed const avoids the excess-property
+    // check while still sending it.
+    const body = {
+      email: invite.email,
+      password: parsed.data.password,
+      name: parsed.data.name,
+      username: parsed.data.username,
+    };
+    await auth.api.signUpEmail({ body, headers: await headers() });
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: errMsg(err, t) };
+  }
+}
+
+/** Admin-only: revoke a pending invite. */
+export async function revokeInviteAction(id: string): Promise<ActionState> {
+  const t = await getTranslations("Errors");
+  try {
+    const admin = await requireAdmin();
+    await db.delete(invitations).where(eq(invitations.id, id));
+    await writeAudit({
+      botId: null,
+      actor: admin.email,
+      action: "invite.revoke",
+      meta: { invitationId: id },
+    });
+    revalidatePath("/members");
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: errMsg(err, t) };
+  }
+}

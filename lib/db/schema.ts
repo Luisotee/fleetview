@@ -1,6 +1,11 @@
 import { sql } from "drizzle-orm";
 import { jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
+// Better Auth tables (user/session/account/verification) + the invitations
+// table. Re-exported so the drizzle client (lib/db/index.ts) and drizzle-kit
+// (drizzle.config.ts → ./lib/db/schema.ts) both see the full schema.
+export * from "./auth-schema";
+
 /**
  * The bot registry. One row per deployed bot FleetView talks to.
  * The API key is stored encrypted at rest (AES-256-GCM, see lib/crypto.ts):

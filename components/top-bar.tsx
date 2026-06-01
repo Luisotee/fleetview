@@ -2,18 +2,19 @@
 
 import { useTranslations } from "next-intl";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useTransition } from "react";
 
 import { Icon } from "@/components/icon";
 import { LanguageSwitcher } from "@/components/language-switcher";
+import { authClient } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 
 type TopBarUser = { name: string; email: string; role: string };
 
 /**
- * App chrome: brand + breadcrumb + user menu. Auth is stubbed for now, so the
- * menu items are placeholders for the future Better Auth integration.
+ * App chrome: brand + breadcrumb + user menu (account, admin-only Members link,
+ * and sign-out via Better Auth).
  */
 export function TopBar({ user }: { user: TopBarUser }) {
   const pathname = usePathname();
@@ -70,6 +71,8 @@ function UserMenu({ user }: { user: TopBarUser }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const t = useTranslations("TopBar");
+  const router = useRouter();
+  const [signingOut, startSignOut] = useTransition();
 
   useEffect(() => {
     if (!open) return;
@@ -79,6 +82,14 @@ function UserMenu({ user }: { user: TopBarUser }) {
     document.addEventListener("mousedown", onDoc);
     return () => document.removeEventListener("mousedown", onDoc);
   }, [open]);
+
+  const onSignOut = () => {
+    startSignOut(async () => {
+      await authClient.signOut();
+      router.push("/login");
+      router.refresh();
+    });
+  };
 
   const initials = user.name
     .split(" ")
@@ -111,8 +122,25 @@ function UserMenu({ user }: { user: TopBarUser }) {
             <div className="text-[12.5px] font-semibold">{user.name}</div>
             <div className="font-mono text-[11px] text-[var(--fg-3)]">{user.email}</div>
           </div>
-          <div className="px-3.5 py-2.5 text-[11.5px] leading-relaxed text-[var(--fg-3)]">
-            {t("authNotice")}
+          <div className="p-1.5">
+            {user.role === "admin" && (
+              <Link
+                href="/members"
+                onClick={() => setOpen(false)}
+                className="flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[12.5px] text-[var(--fg-1)] transition-colors hover:bg-[rgba(255,255,255,0.04)] hover:text-[var(--fg-0)]"
+              >
+                <Icon name="users" size={14} className="text-[var(--fg-3)]" />
+                {t("members")}
+              </Link>
+            )}
+            <button
+              onClick={onSignOut}
+              disabled={signingOut}
+              className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-[12.5px] text-[var(--fg-1)] transition-colors hover:bg-[rgba(255,255,255,0.04)] hover:text-[var(--fg-0)] disabled:opacity-40"
+            >
+              <Icon name={signingOut ? "loader" : "power"} size={14} className={cn("text-[var(--fg-3)]", signingOut && "spin")} />
+              {signingOut ? t("signingOut") : t("signOut")}
+            </button>
           </div>
         </div>
       )}

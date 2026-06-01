@@ -20,10 +20,11 @@ keeps an encrypted **registry** of bots (name, base URL, API key, channels) in
 Postgres and talks to each bot **server-side** to render health, conversations,
 knowledge base, prompt, and runtime settings, and to drive WhatsApp pairing.
 
-There is **no dashboard auth yet** (intentional — internal use; Better Auth lands
-later). The only seam for it is `lib/current-user.ts`, a stub returning a fixed
-user/org used for the audit-log actor and the top bar. Do not scatter
-"current user" assumptions elsewhere.
+Dashboard auth is **Better Auth** (`lib/auth.ts`): a single org ("Terra Krya"),
+**invite-only**, username + password. `lib/current-user.ts` is the one seam that
+resolves the session into a `CurrentUser` (`getCurrentUser` / `getCurrentUserOrNull`
+/ `requireAdmin`) for the audit-log actor, the top bar, and admin-gated actions.
+Do not scatter "current user" assumptions elsewhere. See **Auth** below.
 
 ## Backend contract source of truth
 
@@ -50,15 +51,17 @@ pnpm db:generate    # regenerate SQL migrations from lib/db/schema.ts
 pnpm db:migrate     # apply drizzle/*.sql to DATABASE_URL (Neon)
 pnpm db:push        # push schema directly (dev convenience)
 pnpm db:studio      # Drizzle Studio
+pnpm db:seed-admin  # bootstrap the first admin from SEED_ADMIN_* env (otherwise invite-only)
 ```
 
 There is **no test runner configured**. The verification gates are `tsc --noEmit`,
 `pnpm lint`, and `pnpm build`. Drizzle config (`drizzle.config.ts`) loads
 `.env.local` via dotenv.
 
-Required env (server-side only, never `NEXT_PUBLIC_*`): `DATABASE_URL` (Neon) and
-`FLEETVIEW_MASTER_KEY` (base64 32-byte AES key). Bots are added through the UI
-(**Connect bot**), not via a seed script.
+Required env (server-side only, never `NEXT_PUBLIC_*`): `DATABASE_URL` (Neon),
+`FLEETVIEW_MASTER_KEY` (base64 32-byte AES key), `BETTER_AUTH_SECRET`, and
+`BETTER_AUTH_URL`. `SEED_ADMIN_*` are read only by `pnpm db:seed-admin`. Bots are
+added through the UI (**Connect bot**); the only seed is the first admin.
 
 ## The security invariant (this drives the architecture)
 
@@ -67,7 +70,8 @@ browser**. This is non-negotiable and explains the whole module layout:
 
 - Every module that can see a decrypted key or call `/admin/*` starts with
   `import "server-only"`: `lib/db/*`, `lib/crypto.ts`, `lib/bot-api/*`,
-  `lib/registry.ts`, `lib/fleet.ts`, `lib/current-user.ts`, `lib/actions/*`.
+  `lib/registry.ts`, `lib/fleet.ts`, `lib/current-user.ts`, `lib/auth.ts`,
+  `lib/actions/*`.
   These are reachable only from Server Components / Server Actions / Route Handlers.
 - Keys are encrypted at rest (AES-256-GCM, `lib/crypto.ts`); the DB stores only
   `ciphertext` + `iv` + `authTag`. Decryption happens only inside server modules
@@ -91,6 +95,10 @@ types (`CHANNELS`, `Channel`, `Bot`, `isChannel`, `hasBaileys`) with no
 `server-only` import; `lib/registry.ts` re-exports from it. Client components
 (forms, cards, admin actions) import from `@/lib/bots-shared`, never from
 `@/lib/registry`. Keep new shared constants/types there, not in the server modules.
+Likewise **`lib/auth-client.ts`** (Better Auth React client) is the client-safe
+auth entry — `"use client"` components import it, never `lib/auth.ts`. The shared
+config factory **`lib/auth-options.ts`** is deliberately not `server-only` so the
+standalone seed script can reuse it.
 
 ## Bot-API boundary layer (`lib/bot-api/`)
 
@@ -130,12 +138,42 @@ data schemas.
   conversations). Each validates input with Zod, calls `lib/bot-api`, writes an
   audit row, and `revalidatePath(...)`. Audit `meta` must never contain a key.
 
+## Auth (Better Auth)
+
+Single org ("Terra Krya", a constant — *not* the org plugin), invite-only,
+username + password. Plugins: `username` + `admin` with custom `admin`/`member`
+roles. Wiring:
+
+- `lib/auth-options.ts` — shared, **not** `server-only`, factory
+  `buildAuthOptions(db, { enableInviteGate })`: drizzle adapter, emailAndPassword,
+  plugins, and the invite-only `databaseHooks.user.create` gate (rejects sign-ups
+  with no valid pending invitation; stamps the invited role + marks it consumed).
+- `lib/auth.ts` (`server-only`) wraps the factory + `nextCookies()`;
+  `lib/auth-client.ts` is the client-safe React client; route handler at
+  `app/api/auth/[...all]/route.ts`.
+- Schema: hand-written better-auth tables in `lib/db/auth-schema.ts` (mirror the
+  *installed* version's fields by reading its source — the CLI lags and can't load
+  `server-only` modules) plus the custom `invitations` table; re-exported from
+  `lib/db/schema.ts`.
+- Invites are **copy-links** (no email service): `lib/actions/invites.ts` mints a
+  one-time `/invite/<token>`; `lib/actions/members.ts` does role/remove/password
+  resets via `auth.api.*`. Both follow the `lib/actions/bots.ts` contract
+  (Zod i18n-key errors, `requireAdmin`, `writeAudit`, `revalidatePath`).
+- First admin: `pnpm db:seed-admin` (gate off); every other account is invite-only.
+- **Build gotcha:** `package.json` pins `pnpm.overrides.kysely` to `^0.28.5` —
+  better-auth bundles a kysely-adapter that breaks `next build` on kysely 0.29.
+
 ## Routes & UI conventions
 
-- `app/page.tsx` — Fleet (force-dynamic). `app/bots/[botId]/layout.tsx` is the
-  detail shell; tabs are nested routes (`page.tsx`, `connection/`, `conversations/`,
-  `knowledge/`, `prompt/`, `settings/`). The Connection tab only renders for bots
-  with a Baileys WhatsApp channel (`hasBaileys`).
+- Routes split into two groups (groups don't change URLs): **`app/(app)/`** is the
+  authenticated app behind a session gate in `app/(app)/layout.tsx` (redirects to
+  `/login`) with the `TopBar`; **`app/(auth)/`** holds the public `login` and
+  `invite/[token]` screens; root `app/layout.tsx` is a thin provider shell.
+- `app/(app)/page.tsx` — Fleet (force-dynamic). `app/(app)/bots/[botId]/layout.tsx`
+  is the detail shell; tabs are nested routes (`page.tsx`, `connection/`,
+  `conversations/`, `knowledge/`, `prompt/`, `settings/`). `app/(app)/members/` is
+  the admin-only team page. The Connection tab only renders for bots with a Baileys
+  WhatsApp channel (`hasBaileys`).
 - Next 16: route `params` is a **Promise** — `await` it. Pages doing live bot
   reads use `export const dynamic = "force-dynamic"`.
 - shadcn here is the **base-nova** style → built on **Base UI** (`@base-ui/react`),
@@ -152,5 +190,5 @@ data schemas.
 
 Don't build these (explicitly excluded): uptime %, timeseries/sparklines,
 incidents, latency graphs; unread badges, media markers/sizes on transcripts;
-pages-per-doc / processing %; runtime model/temperature/token pickers; logout,
-force-new-QR, multi-device pairing, unlink/simulate; export/reindex/download.
+pages-per-doc / processing %; runtime model/temperature/token pickers; force-new-QR,
+multi-device pairing, unlink/simulate; export/reindex/download.
