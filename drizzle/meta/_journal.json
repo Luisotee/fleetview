@@ -8,6 +8,20 @@
       "when": 1780005721700,
       "tag": "0000_keen_star_brand",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1780336149394,
+      "tag": "0001_nifty_steel_serpent",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1780349438722,
+      "tag": "0002_lovely_mentallo",
+      "breakpoints": true
     }
   ]
 }

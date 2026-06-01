@@ -3,9 +3,7 @@ import { Inter, JetBrains_Mono } from "next/font/google";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale } from "next-intl/server";
 
-import { TopBar } from "@/components/top-bar";
 import { Toaster } from "@/components/ui/sonner";
-import { getCurrentUser } from "@/lib/current-user";
 
 import "./globals.css";
 
@@ -25,15 +23,15 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  const [user, locale] = await Promise.all([getCurrentUser(), getLocale()]);
+  // Thin shell only: fonts, providers, toasts. The authenticated chrome (TopBar)
+  // and the session gate live in app/(app)/layout.tsx; public auth screens render
+  // under app/(auth)/layout.tsx. Both groups render inside this <body>.
+  const locale = await getLocale();
   return (
     <html lang={locale} className={`${inter.variable} ${jetbrains.variable} dark h-full`}>
       <body className="h-full antialiased">
         <NextIntlClientProvider>
-          <div className="ambient-bg flex h-full w-full flex-col">
-            <TopBar user={{ name: user.name, email: user.email, role: user.role }} />
-            <main className="scroll min-h-0 flex-1 overflow-y-auto">{children}</main>
-          </div>
+          {children}
           <Toaster position="top-right" theme="dark" />
         </NextIntlClientProvider>
       </body>
