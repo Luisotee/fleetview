@@ -98,7 +98,8 @@ export function KnowledgeBase({
         } else {
           toast.error(res.error);
         }
-      } catch {
+      } catch (err) {
+        console.error("KB upload failed", err);
         toast.error(t("uploadFailed"));
       } finally {
         if (fileRef.current) fileRef.current.value = "";

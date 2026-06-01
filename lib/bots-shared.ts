@@ -30,7 +30,9 @@ export function hasBaileys(bot: Pick<Bot, "channels">): boolean {
 }
 
 /**
- * Max KB upload size (50MB). Mirrors the Server Action body cap in next.config.ts
- * and the bot's kb_max_file_size_mb default — keep all three in sync.
+ * Max KB file size (50MB) — the real, user-facing limit, enforced here client-side
+ * and by the bot's kb_max_file_size_mb default. The Server Action body cap in
+ * next.config.ts sits intentionally *above* this (it measures the larger multipart
+ * body, not the file), so don't raise this to match it.
  */
 export const KB_MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024;

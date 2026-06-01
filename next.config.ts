@@ -4,10 +4,11 @@ import createNextIntlPlugin from "next-intl/plugin";
 const nextConfig: NextConfig = {
   experimental: {
     serverActions: {
-      // KB uploads flow through a Server Action; the default 1MB body cap is too
-      // small. 50MB matches KB_MAX_FILE_SIZE_BYTES (lib/bots-shared.ts) and the
-      // bot's kb_max_file_size_mb default — keep these three in sync.
-      bodySizeLimit: "50mb",
+      // DoS guard on the Server Action request body. Deliberately ~10% above the
+      // 50MB KB file limit (KB_MAX_FILE_SIZE_BYTES / bot kb_max_file_size_mb): the
+      // multipart envelope (boundaries, headers, the botId arg) makes the body
+      // larger than the file, so an equal cap would 413 a legitimate 50MB upload.
+      bodySizeLimit: "55mb",
     },
   },
 };
