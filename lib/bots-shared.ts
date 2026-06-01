@@ -28,3 +28,9 @@ export type Bot = {
 export function hasBaileys(bot: Pick<Bot, "channels">): boolean {
   return bot.channels.includes("whatsapp");
 }
+
+/**
+ * Max KB upload size (50MB). Mirrors the Server Action body cap in next.config.ts
+ * and the bot's kb_max_file_size_mb default — keep all three in sync.
+ */
+export const KB_MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024;

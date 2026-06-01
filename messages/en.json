@@ -210,6 +210,8 @@
     "colSize": "Size",
     "chunksCount": "{count, plural, one {# chunk} other {# chunks}}",
     "uploadToast": "Upload accepted — processing in background",
+    "fileTooLarge": "File too large. Maximum size is {max} MB.",
+    "uploadFailed": "Upload failed — please try again.",
     "removedToast": "Removed \"{name}\"",
     "removeTitle": "Remove document",
     "removeDoc": "Remove document",
