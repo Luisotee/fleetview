@@ -34,5 +34,8 @@ export default getRequestConfig(async () => {
   return {
     locale,
     messages: (await import(`../messages/${locale}.json`)).default,
+    // A single request-time `now`, inherited by Server Components and the client
+    // provider alike, so `useNow()`-based relative times don't hydration-mismatch.
+    now: new Date(),
   };
 });

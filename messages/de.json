@@ -249,7 +249,20 @@
     "note1": "Änderungen gelten ab der nächsten Antwort des Bots — kein Neustart erforderlich.",
     "note2": "Der Text des Standard-Prompts wird von der API nicht zurückgegeben; das Zurücksetzen löscht deine Überschreibung auf dem Server.",
     "savedToast": "Prompt gespeichert — gilt ab der nächsten Antwort des Bots",
-    "revertedToast": "Auf den integrierten Standard zurückgesetzt"
+    "revertedToast": "Auf den integrierten Standard zurückgesetzt",
+    "noteLabel": "Änderungsnotiz",
+    "notePlaceholder": "Notiz (optional)",
+    "historyTitle": "Versionsverlauf",
+    "emptyHistory": "Noch keine Versionen. Speichern oder Zurücksetzen des Prompts legt hier eine Version an.",
+    "historyNote": "Der Verlauf erfasst Änderungen, die über FleetView vorgenommen wurden — direkt am Bot vorgenommene Bearbeitungen werden nicht erfasst.",
+    "actionSaved": "Gespeichert",
+    "actionReverted": "Zurückgesetzt",
+    "actionRestored": "Wiederhergestellt",
+    "diffTitle": "Version {version} vs. aktuell",
+    "currentCol": "Aktuell",
+    "diffIdentical": "Keine Unterschiede",
+    "restore": "Diese Version wiederherstellen",
+    "restoredToast": "v{version} wiederhergestellt — gilt ab der nächsten Antwort des Bots"
   },
   "Settings": {
     "loadError": "Laufzeiteinstellungen konnten nicht geladen werden",
@@ -377,6 +390,7 @@
     "forbidden": "Du hast keine Berechtigung dafür",
     "unauthenticated": "Du musst angemeldet sein",
     "cannotDemoteSelf": "Du kannst dir selbst die Administratorrolle nicht entziehen",
-    "cannotRemoveSelf": "Du kannst dein eigenes Konto nicht entfernen"
+    "cannotRemoveSelf": "Du kannst dein eigenes Konto nicht entfernen",
+    "versionNotFound": "Diese Prompt-Version existiert nicht mehr"
   }
 }

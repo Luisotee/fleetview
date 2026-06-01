@@ -4,18 +4,32 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { PromptDiffModal } from "@/components/bot/prompt-diff-modal";
+import { PromptHistory } from "@/components/bot/prompt-history";
 import { Button } from "@/components/button";
 import { Icon } from "@/components/icon";
 import { Badge } from "@/components/primitives";
-import { revertPromptAction, savePromptAction } from "@/lib/actions/prompt";
+import { restorePromptVersionAction, revertPromptAction, savePromptAction } from "@/lib/actions/prompt";
+import type { PromptVersion } from "@/lib/bots-shared";
 import type { Prompt } from "@/lib/bot-api";
 
-export function PromptEditor({ botId, initial }: { botId: string; initial: Prompt }) {
+export function PromptEditor({
+  botId,
+  initial,
+  initialVersions,
+}: {
+  botId: string;
+  initial: Prompt;
+  initialVersions: PromptVersion[];
+}) {
   const [server, setServer] = useState<Prompt>(initial);
   const [text, setText] = useState(initial.content);
+  const [note, setNote] = useState("");
+  const [versions, setVersions] = useState<PromptVersion[]>(initialVersions);
+  const [selected, setSelected] = useState<PromptVersion | null>(null);
   const [pending, startTransition] = useTransition();
   // Which action is in flight, so only the clicked button shows a spinner.
-  const [pendingAction, setPendingAction] = useState<"save" | "revert" | null>(null);
+  const [pendingAction, setPendingAction] = useState<"save" | "revert" | "restore" | null>(null);
   const t = useTranslations("Prompt");
   const common = useTranslations("Common");
   const f = useFormatter();
@@ -32,10 +46,12 @@ export function PromptEditor({ botId, initial }: { botId: string; initial: Promp
     setPendingAction("save");
     startTransition(async () => {
       try {
-        const res = await savePromptAction(botId, text);
+        const res = await savePromptAction(botId, text, note);
         if (res.ok) {
           setServer(res.prompt);
           setText(res.prompt.content);
+          setVersions((prev) => [res.version, ...prev]);
+          setNote("");
           toast.success(t("savedToast"));
         } else {
           toast.error(res.error);
@@ -54,7 +70,28 @@ export function PromptEditor({ botId, initial }: { botId: string; initial: Promp
         if (res.ok) {
           setServer(res.prompt);
           setText(res.prompt.content);
+          setVersions((prev) => [res.version, ...prev]);
           toast.success(t("revertedToast"));
+        } else {
+          toast.error(res.error);
+        }
+      } finally {
+        setPendingAction(null);
+      }
+    });
+  };
+
+  const restore = (version: PromptVersion) => {
+    setPendingAction("restore");
+    startTransition(async () => {
+      try {
+        const res = await restorePromptVersionAction(botId, version.id);
+        if (res.ok) {
+          setServer(res.prompt);
+          setText(res.prompt.content);
+          setVersions((prev) => [res.version, ...prev]);
+          setSelected(null);
+          toast.success(t("restoredToast", { version: version.version }));
         } else {
           toast.error(res.error);
         }
@@ -88,6 +125,15 @@ export function PromptEditor({ botId, initial }: { botId: string; initial: Promp
               </div>
             </div>
             <div className="flex items-center gap-2">
+              <input
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder={t("notePlaceholder")}
+                aria-label={t("noteLabel")}
+                maxLength={200}
+                disabled={pending}
+                className="input h-8 w-36 text-[12px] md:w-56"
+              />
               <Button
                 size="sm"
                 variant="secondary"
@@ -182,8 +228,19 @@ export function PromptEditor({ botId, initial }: { botId: string; initial: Promp
               </li>
             </ul>
           </div>
+
+          <PromptHistory versions={versions} onSelect={setSelected} />
         </div>
       </div>
+
+      <PromptDiffModal
+        open={selected !== null}
+        version={selected}
+        currentContent={server.content}
+        onClose={() => setSelected(null)}
+        onRestore={() => selected && restore(selected)}
+        restoring={pending && pendingAction === "restore"}
+      />
     </div>
   );
 }

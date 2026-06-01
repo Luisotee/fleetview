@@ -249,7 +249,20 @@
     "note1": "Le modifiche si applicano alla prossima risposta del bot — nessun riavvio necessario.",
     "note2": "Il testo del prompt predefinito non viene restituito dall'API; il ripristino cancella la tua sovrascrittura sul server.",
     "savedToast": "Prompt salvato — si applica alla prossima risposta del bot",
-    "revertedToast": "Ripristinato al predefinito integrato"
+    "revertedToast": "Ripristinato al predefinito integrato",
+    "noteLabel": "Nota della modifica",
+    "notePlaceholder": "Nota (facoltativo)",
+    "historyTitle": "Cronologia versioni",
+    "emptyHistory": "Nessuna versione ancora. Salvare o ripristinare il prompt registra una versione qui.",
+    "historyNote": "La cronologia registra le modifiche apportate tramite FleetView — le modifiche fatte direttamente sul bot non vengono acquisite.",
+    "actionSaved": "Salvato",
+    "actionReverted": "Ripristinato",
+    "actionRestored": "Recuperato",
+    "diffTitle": "Versione {version} vs attuale",
+    "currentCol": "Attuale",
+    "diffIdentical": "Nessuna differenza",
+    "restore": "Recupera questa versione",
+    "restoredToast": "Recuperata v{version} — si applica alla prossima risposta del bot"
   },
   "Settings": {
     "loadError": "Impossibile caricare le impostazioni di runtime",
@@ -377,6 +390,7 @@
     "forbidden": "Non hai il permesso di farlo",
     "unauthenticated": "Devi essere autenticato",
     "cannotDemoteSelf": "Non puoi rimuovere il tuo ruolo di amministratore",
-    "cannotRemoveSelf": "Non puoi rimuovere il tuo account"
+    "cannotRemoveSelf": "Non puoi rimuovere il tuo account",
+    "versionNotFound": "Questa versione del prompt non esiste più"
   }
 }

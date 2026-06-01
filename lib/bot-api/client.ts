@@ -94,8 +94,13 @@ export async function botFetch(
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
-  const finalHeaders: Record<string, string> = { ...headers };
-  if (!authExempt) finalHeaders["X-API-Key"] = conn.apiKey;
+  // Preserve headers set on `init` (e.g. a caller's `Content-Type: application/json`),
+  // then layer `options.headers`, then the API key. Passing `headers: finalHeaders`
+  // to fetch below replaces `init.headers` wholesale, so they must be merged in here
+  // — otherwise a JSON body would go out as text/plain and the bot would reject it.
+  const finalHeaders = new Headers(init.headers);
+  for (const [k, v] of Object.entries(headers)) finalHeaders.set(k, v);
+  if (!authExempt) finalHeaders.set("X-API-Key", conn.apiKey);
 
   try {
     const res = await fetch(url, {
