@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, integer, jsonb, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 
 // Better Auth tables (user/session/account/verification) + the invitations
 // table. Re-exported so the drizzle client (lib/db/index.ts) and drizzle-kit
@@ -64,7 +64,10 @@ export const promptVersions = pgTable(
     author: text("author").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("prompt_versions_bot_created_idx").on(t.botId, t.createdAt)],
+  // Per-bot version numbers are unique: this both matches every query's
+  // `version DESC` ordering and turns the recordPromptVersion read-then-insert
+  // race into a loud, retryable conflict instead of a silent duplicate.
+  (t) => [unique("prompt_versions_bot_version_unq").on(t.botId, t.version)],
 );
 
 export type BotRow = typeof bots.$inferSelect;

@@ -159,32 +159,48 @@ export type RecordPromptVersionInput = {
   author: string;
 };
 
+/** True for a Postgres unique-violation (SQLSTATE 23505) from the Neon driver. */
+function isUniqueViolation(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  if ((err as { code?: unknown }).code === "23505") return true;
+  const message = (err as { message?: unknown }).message;
+  return typeof message === "string" && /duplicate key value|unique constraint/i.test(message);
+}
+
 /**
  * Append a prompt snapshot to the history. The per-bot `version` label is
- * `max + 1`; the read-then-insert race is acceptable for this single-org,
- * low-concurrency admin tool.
+ * `max + 1`; `UNIQUE(bot_id, version)` is the backstop, so a rare concurrent
+ * double-save collides on insert — we recompute and retry a few times rather
+ * than silently mint a duplicate version number.
  */
 export async function recordPromptVersion(input: RecordPromptVersionInput): Promise<PromptVersion> {
-  const [latest] = await db
-    .select({ version: promptVersions.version })
-    .from(promptVersions)
-    .where(eq(promptVersions.botId, input.botId))
-    .orderBy(desc(promptVersions.version))
-    .limit(1);
-  const nextVersion = (latest?.version ?? 0) + 1;
-  const [row] = await db
-    .insert(promptVersions)
-    .values({
-      botId: input.botId,
-      version: nextVersion,
-      content: input.content,
-      isOverridden: input.isOverridden,
-      action: input.action,
-      note: input.note,
-      author: input.author,
-    })
-    .returning();
-  return toClientPromptVersion(row);
+  for (let attempt = 0; ; attempt++) {
+    const [latest] = await db
+      .select({ version: promptVersions.version })
+      .from(promptVersions)
+      .where(eq(promptVersions.botId, input.botId))
+      .orderBy(desc(promptVersions.version))
+      .limit(1);
+    const nextVersion = (latest?.version ?? 0) + 1;
+    try {
+      const [row] = await db
+        .insert(promptVersions)
+        .values({
+          botId: input.botId,
+          version: nextVersion,
+          content: input.content,
+          isOverridden: input.isOverridden,
+          action: input.action,
+          note: input.note,
+          author: input.author,
+        })
+        .returning();
+      return toClientPromptVersion(row);
+    } catch (err) {
+      if (isUniqueViolation(err) && attempt < 4) continue;
+      throw err;
+    }
+  }
 }
 
 /** Most-recent-first history for a bot (capped — admin tool, not an archive). */

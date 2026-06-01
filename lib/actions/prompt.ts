@@ -96,7 +96,9 @@ export async function restorePromptVersionAction(botId: string, versionId: strin
       content: prompt.content,
       isOverridden: prompt.is_overridden,
       action: "restore",
-      note: `v${source.version}`,
+      // Provenance lives in the audit log (meta.from) and the "Restored" badge;
+      // keep the free-text note slot for genuine user notes.
+      note: null,
       author: user.email,
     });
     await writeAudit({
