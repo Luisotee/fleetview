@@ -4,14 +4,29 @@ import { desc, eq } from "drizzle-orm";
 import { cache } from "react";
 
 import type { BotConnection } from "./bot-api";
-import { CHANNELS, type Bot, type Channel, hasBaileys, isChannel } from "./bots-shared";
+import {
+  CHANNELS,
+  type Bot,
+  type Channel,
+  type PromptVersion,
+  type PromptVersionAction,
+  hasBaileys,
+  isChannel,
+} from "./bots-shared";
 import { decryptSecret, encryptSecret } from "./crypto";
 import { db } from "./db";
-import { auditLog, bots, type BotRow, type NewAuditRow } from "./db/schema";
+import {
+  auditLog,
+  bots,
+  promptVersions,
+  type BotRow,
+  type NewAuditRow,
+  type PromptVersionRow,
+} from "./db/schema";
 
 // Re-export the client-safe constants/types for server-side convenience.
 export { CHANNELS, hasBaileys, isChannel };
-export type { Bot, Channel };
+export type { Bot, Channel, PromptVersion };
 
 function toClientBot(row: BotRow): Bot {
   return {
@@ -117,4 +132,79 @@ export async function deleteBot(id: string): Promise<void> {
 
 export async function writeAudit(entry: Omit<NewAuditRow, "id" | "createdAt">): Promise<void> {
   await db.insert(auditLog).values(entry);
+}
+
+// --- Prompt version history -------------------------------------------------
+
+function toClientPromptVersion(row: PromptVersionRow): PromptVersion {
+  return {
+    id: row.id,
+    botId: row.botId,
+    version: row.version,
+    content: row.content,
+    isOverridden: row.isOverridden,
+    action: row.action as PromptVersionAction,
+    note: row.note,
+    author: row.author,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+export type RecordPromptVersionInput = {
+  botId: string;
+  content: string;
+  isOverridden: boolean;
+  action: PromptVersionAction;
+  note: string | null;
+  author: string;
+};
+
+/**
+ * Append a prompt snapshot to the history. The per-bot `version` label is
+ * `max + 1`; the read-then-insert race is acceptable for this single-org,
+ * low-concurrency admin tool.
+ */
+export async function recordPromptVersion(input: RecordPromptVersionInput): Promise<PromptVersion> {
+  const [latest] = await db
+    .select({ version: promptVersions.version })
+    .from(promptVersions)
+    .where(eq(promptVersions.botId, input.botId))
+    .orderBy(desc(promptVersions.version))
+    .limit(1);
+  const nextVersion = (latest?.version ?? 0) + 1;
+  const [row] = await db
+    .insert(promptVersions)
+    .values({
+      botId: input.botId,
+      version: nextVersion,
+      content: input.content,
+      isOverridden: input.isOverridden,
+      action: input.action,
+      note: input.note,
+      author: input.author,
+    })
+    .returning();
+  return toClientPromptVersion(row);
+}
+
+/** Most-recent-first history for a bot (capped — admin tool, not an archive). */
+export async function listPromptVersions(botId: string, limit = 50): Promise<PromptVersion[]> {
+  const rows = await db
+    .select()
+    .from(promptVersions)
+    .where(eq(promptVersions.botId, botId))
+    .orderBy(desc(promptVersions.version))
+    .limit(limit);
+  return rows.map(toClientPromptVersion);
+}
+
+/** Server-only read used by restore (needs `content` + `isOverridden`). */
+export async function getPromptVersion(botId: string, versionId: string): Promise<PromptVersionRow | null> {
+  const [row] = await db
+    .select()
+    .from(promptVersions)
+    .where(eq(promptVersions.id, versionId))
+    .limit(1);
+  if (!row || row.botId !== botId) return null;
+  return row;
 }

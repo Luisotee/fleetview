@@ -247,7 +247,20 @@
     "note1": "Les modifications s'appliquent à la prochaine réponse du bot — aucun redémarrage nécessaire.",
     "note2": "Le texte du prompt par défaut n'est pas renvoyé par l'API ; rétablir efface votre remplacement sur le serveur.",
     "savedToast": "Prompt enregistré — s'applique à la prochaine réponse du bot",
-    "revertedToast": "Rétabli à la valeur par défaut intégrée"
+    "revertedToast": "Rétabli à la valeur par défaut intégrée",
+    "noteLabel": "Note de modification",
+    "notePlaceholder": "Note (facultatif)",
+    "historyTitle": "Historique des versions",
+    "emptyHistory": "Aucune version pour l'instant. Enregistrer ou rétablir le prompt crée une version ici.",
+    "historyNote": "L'historique enregistre les modifications effectuées via FleetView — les éditions faites directement sur le bot ne sont pas capturées.",
+    "actionSaved": "Enregistré",
+    "actionReverted": "Rétabli",
+    "actionRestored": "Restauré",
+    "diffTitle": "Version {version} vs actuelle",
+    "currentCol": "Actuelle",
+    "diffIdentical": "Aucune différence",
+    "restore": "Restaurer cette version",
+    "restoredToast": "Version v{version} restaurée — s'applique à la prochaine réponse du bot"
   },
   "Settings": {
     "loadError": "Impossible de charger les paramètres d'exécution",
@@ -375,6 +388,7 @@
     "forbidden": "Vous n'avez pas la permission de faire cela",
     "unauthenticated": "Vous devez être connecté",
     "cannotDemoteSelf": "Vous ne pouvez pas supprimer votre propre rôle d'administrateur",
-    "cannotRemoveSelf": "Vous ne pouvez pas supprimer votre propre compte"
+    "cannotRemoveSelf": "Vous ne pouvez pas supprimer votre propre compte",
+    "versionNotFound": "Cette version du prompt n'existe plus"
   }
 }

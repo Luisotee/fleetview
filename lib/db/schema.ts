@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 // Better Auth tables (user/session/account/verification) + the invitations
 // table. Re-exported so the drizzle client (lib/db/index.ts) and drizzle-kit
@@ -43,7 +43,33 @@ export const auditLog = pgTable("audit_log", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Prompt version history. One row per prompt change made *through FleetView*
+ * (save / revert / restore). The bot itself keeps no history, so we snapshot the
+ * resulting state here to power the timeline, diffs, and restore. Prompt content
+ * is not secret (it is already visible in the editor), so it is safe to persist.
+ * `botId` is a soft FK (no constraint) so history survives a bot deletion.
+ */
+export const promptVersions = pgTable(
+  "prompt_versions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    botId: uuid("bot_id").notNull(),
+    version: integer("version").notNull(),
+    content: text("content").notNull(),
+    isOverridden: boolean("is_overridden").notNull(),
+    // 'save' | 'revert' | 'restore'
+    action: text("action").notNull(),
+    note: text("note"),
+    author: text("author").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("prompt_versions_bot_created_idx").on(t.botId, t.createdAt)],
+);
+
 export type BotRow = typeof bots.$inferSelect;
 export type NewBotRow = typeof bots.$inferInsert;
 export type AuditRow = typeof auditLog.$inferSelect;
 export type NewAuditRow = typeof auditLog.$inferInsert;
+export type PromptVersionRow = typeof promptVersions.$inferSelect;
+export type NewPromptVersionRow = typeof promptVersions.$inferInsert;

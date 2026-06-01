@@ -247,7 +247,20 @@
     "note1": "Los cambios se aplican en la próxima respuesta del bot — no se necesita reiniciar.",
     "note2": "El texto del prompt predeterminado no lo devuelve la API; revertir borra tu sobrescritura en el servidor.",
     "savedToast": "Prompt guardado — se aplica en la próxima respuesta del bot",
-    "revertedToast": "Revertido al predeterminado integrado"
+    "revertedToast": "Revertido al predeterminado integrado",
+    "noteLabel": "Nota de cambio",
+    "notePlaceholder": "Nota (opcional)",
+    "historyTitle": "Historial de versiones",
+    "emptyHistory": "Aún no hay versiones. Guardar o revertir el prompt registra una versión aquí.",
+    "historyNote": "El historial registra los cambios realizados a través de FleetView — las ediciones hechas directamente en el bot no se capturan.",
+    "actionSaved": "Guardado",
+    "actionReverted": "Revertido",
+    "actionRestored": "Restaurado",
+    "diffTitle": "Versión {version} vs actual",
+    "currentCol": "Actual",
+    "diffIdentical": "Sin diferencias",
+    "restore": "Restaurar esta versión",
+    "restoredToast": "Restaurada v{version} — se aplica en la próxima respuesta del bot"
   },
   "Settings": {
     "loadError": "No se pudieron cargar los ajustes de tiempo de ejecución",
@@ -375,6 +388,7 @@
     "forbidden": "No tienes permiso para hacer eso",
     "unauthenticated": "Debes haber iniciado sesión",
     "cannotDemoteSelf": "No puedes quitarte tu propio rol de administrador",
-    "cannotRemoveSelf": "No puedes eliminar tu propia cuenta"
+    "cannotRemoveSelf": "No puedes eliminar tu propia cuenta",
+    "versionNotFound": "Esa versión del prompt ya no existe"
   }
 }

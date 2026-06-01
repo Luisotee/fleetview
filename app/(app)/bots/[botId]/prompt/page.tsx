@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { ApiErrorCard } from "@/components/bot/api-error";
 import { PromptEditor } from "@/components/bot/prompt-editor";
 import { getPrompt, tryBot } from "@/lib/bot-api";
-import { getBot, getBotConnection } from "@/lib/registry";
+import { getBot, getBotConnection, listPromptVersions } from "@/lib/registry";
 
 export const dynamic = "force-dynamic";
 
@@ -28,5 +28,7 @@ export default async function PromptPage({ params }: { params: Promise<{ botId: 
     );
   }
 
-  return <PromptEditor botId={botId} initial={result.data} />;
+  const versions = await listPromptVersions(botId);
+
+  return <PromptEditor botId={botId} initial={result.data} initialVersions={versions} />;
 }

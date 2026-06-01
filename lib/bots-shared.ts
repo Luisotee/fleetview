@@ -28,3 +28,23 @@ export type Bot = {
 export function hasBaileys(bot: Pick<Bot, "channels">): boolean {
   return bot.channels.includes("whatsapp");
 }
+
+export const PROMPT_VERSION_ACTIONS = ["save", "revert", "restore"] as const;
+export type PromptVersionAction = (typeof PROMPT_VERSION_ACTIONS)[number];
+
+/**
+ * Client-safe prompt version snapshot. Prompt content is not secret, so it is
+ * safe to send to the browser (the editor already holds the live prompt). The
+ * diff modal renders straight from this — no extra round-trip.
+ */
+export type PromptVersion = {
+  id: string;
+  botId: string;
+  version: number;
+  content: string;
+  isOverridden: boolean;
+  action: PromptVersionAction;
+  note: string | null;
+  author: string;
+  createdAt: string;
+};

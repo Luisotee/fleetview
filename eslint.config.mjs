@@ -12,6 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Nested build output (e.g. a harness git worktree under .claude/) — the
+    // root-only ".next/**" above doesn't catch these, so generalize it.
+    "**/.next/**",
+    ".claude/**",
   ]),
 ]);
 

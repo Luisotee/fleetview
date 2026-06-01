@@ -247,7 +247,20 @@
     "note1": "Changes apply on the bot's next reply — no restart needed.",
     "note2": "The default prompt's text isn't returned by the API; reverting clears your override on the server.",
     "savedToast": "Prompt saved — applies on the bot's next reply",
-    "revertedToast": "Reverted to the built-in default"
+    "revertedToast": "Reverted to the built-in default",
+    "noteLabel": "Change note",
+    "notePlaceholder": "Note (optional)",
+    "historyTitle": "Version history",
+    "emptyHistory": "No versions yet. Saving or reverting the prompt records a version here.",
+    "historyNote": "History records changes made through FleetView — edits made directly on the bot aren't captured.",
+    "actionSaved": "Saved",
+    "actionReverted": "Reverted",
+    "actionRestored": "Restored",
+    "diffTitle": "Version {version} vs current",
+    "currentCol": "Current",
+    "diffIdentical": "No differences",
+    "restore": "Restore this version",
+    "restoredToast": "Restored v{version} — applies on the bot's next reply"
   },
   "Settings": {
     "loadError": "Couldn't load runtime settings",
@@ -375,6 +388,7 @@
     "forbidden": "You don't have permission to do that",
     "unauthenticated": "You must be signed in",
     "cannotDemoteSelf": "You can't remove your own admin role",
-    "cannotRemoveSelf": "You can't remove your own account"
+    "cannotRemoveSelf": "You can't remove your own account",
+    "versionNotFound": "That prompt version no longer exists"
   }
 }
