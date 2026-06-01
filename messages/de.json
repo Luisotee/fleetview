@@ -18,7 +18,6 @@
     "fleet": "Flotte",
     "language": "Sprache",
     "members": "Mitglieder",
-    "account": "Konto",
     "signOut": "Abmelden",
     "signingOut": "Abmelden…"
   },
@@ -299,8 +298,7 @@
     "submitting": "Konto wird erstellt…",
     "invalidTitle": "Einladung nicht verfügbar",
     "invalidBody": "Dieser Einladungslink ist ungültig, bereits verwendet oder abgelaufen. Bitte einen Administrator, dir einen neuen zu senden.",
-    "backToLogin": "Zur Anmeldung",
-    "successToast": "Konto erstellt — willkommen!"
+    "backToLogin": "Zur Anmeldung"
   },
   "Members": {
     "eyebrow": "Team",

@@ -18,7 +18,6 @@
     "fleet": "Fleet",
     "language": "Language",
     "members": "Members",
-    "account": "Account",
     "signOut": "Sign out",
     "signingOut": "Signing out…"
   },
@@ -299,8 +298,7 @@
     "submitting": "Creating account…",
     "invalidTitle": "Invite unavailable",
     "invalidBody": "This invite link is invalid, already used, or expired. Ask an admin to send you a new one.",
-    "backToLogin": "Go to sign in",
-    "successToast": "Account created — welcome!"
+    "backToLogin": "Go to sign in"
   },
   "Members": {
     "eyebrow": "Team",

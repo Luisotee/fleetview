@@ -17,7 +17,7 @@ import { APIError } from "better-auth/api";
 import { admin, username } from "better-auth/plugins";
 import { createAccessControl } from "better-auth/plugins/access";
 import { adminAc, defaultStatements } from "better-auth/plugins/admin/access";
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import type { NeonHttpDatabase } from "drizzle-orm/neon-http";
 
 import { account, invitations, session, user, verification } from "./db/auth-schema";
@@ -27,6 +27,11 @@ type Database = NeonHttpDatabase<typeof schema>;
 
 export const ROLES = ["admin", "member"] as const;
 export type Role = (typeof ROLES)[number];
+
+// How recently the invite must have been claimed (via its token, in
+// acceptInviteAction) for the sign-up gate to honor it. The claim and the gate
+// read happen in the same request, so this only needs to tolerate retries.
+const CLAIM_WINDOW_MS = 10 * 60_000;
 
 // Two roles: "admin" (full user-management permissions) and "member" (none of
 // them — members use the fleet but can't manage people). Defining them through
@@ -65,13 +70,16 @@ export function buildAuthOptions(
           databaseHooks: {
             user: {
               create: {
-                // Invite-only gate: reject any sign-up whose email has no valid
-                // pending invitation, and stamp the invited role onto the user.
+                // Invite-only gate. Requires a *recently claimed* (token-presented)
+                // pending invitation for the email — a raw POST to the public
+                // sign-up endpoint has no claim and is rejected. Stamps the invited
+                // role onto the user. acceptInviteAction marks the invite consumed.
                 async before(newUser: { email?: string }) {
                   const email = newUser.email?.toLowerCase();
                   if (!email) {
                     throw new APIError("BAD_REQUEST", { message: "Email is required." });
                   }
+                  const now = new Date();
                   const [invite] = await db
                     .select()
                     .from(invitations)
@@ -79,9 +87,11 @@ export function buildAuthOptions(
                       and(
                         eq(invitations.email, email),
                         isNull(invitations.acceptedAt),
-                        gt(invitations.expiresAt, new Date()),
+                        gt(invitations.expiresAt, now),
+                        gt(invitations.claimedAt, new Date(now.getTime() - CLAIM_WINDOW_MS)),
                       ),
                     )
+                    .orderBy(desc(invitations.claimedAt))
                     .limit(1);
                   if (!invite) {
                     throw new APIError("FORBIDDEN", {
@@ -89,15 +99,6 @@ export function buildAuthOptions(
                     });
                   }
                   return { data: { ...newUser, role: invite.role } };
-                },
-                // Consume the invitation once the account exists (single-use).
-                async after(createdUser: { email?: string }) {
-                  const email = createdUser.email?.toLowerCase();
-                  if (!email) return;
-                  await db
-                    .update(invitations)
-                    .set({ acceptedAt: new Date() })
-                    .where(and(eq(invitations.email, email), isNull(invitations.acceptedAt)));
                 },
               },
             },

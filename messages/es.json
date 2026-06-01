@@ -18,7 +18,6 @@
     "fleet": "Flota",
     "language": "Idioma",
     "members": "Miembros",
-    "account": "Cuenta",
     "signOut": "Cerrar sesión",
     "signingOut": "Cerrando sesión…"
   },
@@ -299,8 +298,7 @@
     "submitting": "Creando cuenta…",
     "invalidTitle": "Invitación no disponible",
     "invalidBody": "Este enlace de invitación no es válido, ya fue usado o ha expirado. Pide a un administrador que te envíe uno nuevo.",
-    "backToLogin": "Ir a inicio de sesión",
-    "successToast": "Cuenta creada — ¡bienvenido!"
+    "backToLogin": "Ir a inicio de sesión"
   },
   "Members": {
     "eyebrow": "Equipo",

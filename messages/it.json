@@ -18,7 +18,6 @@
     "fleet": "Flotta",
     "language": "Lingua",
     "members": "Membri",
-    "account": "Account",
     "signOut": "Esci",
     "signingOut": "Disconnessione…"
   },
@@ -299,8 +298,7 @@
     "submitting": "Creazione account…",
     "invalidTitle": "Invito non disponibile",
     "invalidBody": "Questo link di invito non è valido, è già stato usato o è scaduto. Chiedi a un amministratore di inviartene uno nuovo.",
-    "backToLogin": "Vai all'accesso",
-    "successToast": "Account creato — benvenuto!"
+    "backToLogin": "Vai all'accesso"
   },
   "Members": {
     "eyebrow": "Team",

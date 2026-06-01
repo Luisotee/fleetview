@@ -2,10 +2,11 @@
 
 import { randomUUID } from "node:crypto";
 
-import { eq } from "drizzle-orm";
+import { and, eq, gt, isNull } from "drizzle-orm";
 import { getTranslations } from "next-intl/server";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { auth } from "@/lib/auth";
@@ -66,6 +67,10 @@ export async function createInviteAction(
     if (!parsed.success) return { ok: false, error: firstError(t, parsed.error) };
 
     const email = parsed.data.email.toLowerCase();
+    // One pending invite per email: re-inviting replaces any outstanding link.
+    await db
+      .delete(invitations)
+      .where(and(eq(invitations.email, email), isNull(invitations.acceptedAt)));
     const token = randomUUID();
     await db.insert(invitations).values({
       email,
@@ -106,12 +111,20 @@ export async function acceptInviteAction(
   });
   if (!parsed.success) return { ok: false, error: firstError(t, parsed.error) };
 
+  // Atomically *claim* the invite with the token — this is what the sign-up gate
+  // requires, so the token (not just the email) is what unlocks registration.
   const [invite] = await db
-    .select()
-    .from(invitations)
-    .where(eq(invitations.token, token))
-    .limit(1);
-  if (!invite || invite.acceptedAt !== null || invite.expiresAt < new Date()) {
+    .update(invitations)
+    .set({ claimedAt: new Date() })
+    .where(
+      and(
+        eq(invitations.token, token),
+        isNull(invitations.acceptedAt),
+        gt(invitations.expiresAt, new Date()),
+      ),
+    )
+    .returning();
+  if (!invite) {
     return { ok: false, error: t("inviteInvalid") };
   }
 
@@ -126,10 +139,19 @@ export async function acceptInviteAction(
       username: parsed.data.username,
     };
     await auth.api.signUpEmail({ body, headers: await headers() });
-    return { ok: true };
+    // Consume this specific invite (single-use, deterministic).
+    await db
+      .update(invitations)
+      .set({ acceptedAt: new Date() })
+      .where(eq(invitations.id, invite.id));
   } catch (err) {
     return { ok: false, error: errMsg(err, t) };
   }
+  // Server-side redirect on success: signUpEmail auto-signs-in (nextCookies sets
+  // the session cookie on this response), so navigating to the gated home lands
+  // the new member straight in the app — and avoids the action's auto re-render
+  // showing this now-consumed invite as "unavailable".
+  redirect("/");
 }
 
 /** Admin-only: revoke a pending invite. */

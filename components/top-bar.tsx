@@ -13,8 +13,8 @@ import { cn } from "@/lib/utils";
 type TopBarUser = { name: string; email: string; role: string };
 
 /**
- * App chrome: brand + breadcrumb + user menu (account, admin-only Members link,
- * and sign-out via Better Auth).
+ * App chrome: brand + breadcrumb + user menu (admin-only Members link and
+ * sign-out via Better Auth).
  */
 export function TopBar({ user }: { user: TopBarUser }) {
   const pathname = usePathname();

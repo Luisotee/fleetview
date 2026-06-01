@@ -102,6 +102,9 @@ export const invitations = pgTable("invitations", {
   token: text("token").notNull().unique(),
   invitedBy: text("invited_by").notNull(), // user.id (Better Auth text id) or "seed"
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  // Set (only) by presenting the token at accept time; the sign-up gate requires a
+  // recent claim, so the token — not just the email — is what unlocks registration.
+  claimedAt: timestamp("claimed_at", { withTimezone: true }),
   acceptedAt: timestamp("accepted_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()

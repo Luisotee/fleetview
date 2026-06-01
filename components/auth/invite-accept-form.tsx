@@ -1,9 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useRouter } from "next/navigation";
-import { useActionState, useEffect } from "react";
-import { toast } from "sonner";
+import { useActionState } from "react";
 
 import { AuthError, AuthField } from "@/components/auth/auth-card";
 import { Button } from "@/components/button";
@@ -11,18 +9,11 @@ import { acceptInviteAction, type ActionState } from "@/lib/actions/invites";
 
 const INITIAL: ActionState = { ok: false };
 
+// On success acceptInviteAction redirects to "/" server-side (it signs the new
+// member in), so this form only needs to surface validation/sign-up errors.
 export function InviteAcceptForm({ token, email }: { token: string; email: string }) {
   const t = useTranslations("Invite");
-  const router = useRouter();
   const [state, formAction, pending] = useActionState(acceptInviteAction, INITIAL);
-
-  useEffect(() => {
-    if (state.ok) {
-      toast.success(t("successToast"));
-      router.push("/");
-      router.refresh();
-    }
-  }, [state.ok, router, t]);
 
   return (
     <form action={formAction} className="space-y-3.5">

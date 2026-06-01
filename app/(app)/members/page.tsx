@@ -28,6 +28,8 @@ export default async function MembersPage() {
   if (me.role !== "admin") redirect("/");
 
   const hdrs = await headers();
+  // Single org — 100 is plenty. If a fleet ever outgrows it, this silently caps;
+  // add pagination then rather than bumping the number indefinitely.
   const res = await auth.api.listUsers({ headers: hdrs, query: { limit: 100 } });
   const rawUsers = (res?.users ?? []) as Array<{
     id: string;

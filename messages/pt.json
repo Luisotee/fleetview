@@ -18,7 +18,6 @@
     "fleet": "Frota",
     "language": "Idioma",
     "members": "Membros",
-    "account": "Conta",
     "signOut": "Sair",
     "signingOut": "Saindo…"
   },
@@ -299,8 +298,7 @@
     "submitting": "Criando conta…",
     "invalidTitle": "Convite indisponível",
     "invalidBody": "Este link de convite é inválido, já foi usado ou expirou. Peça a um administrador que envie um novo.",
-    "backToLogin": "Ir para entrar",
-    "successToast": "Conta criada — bem-vindo!"
+    "backToLogin": "Ir para entrar"
   },
   "Members": {
     "eyebrow": "Equipe",

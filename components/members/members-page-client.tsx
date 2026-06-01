@@ -48,6 +48,7 @@ export function MembersPageClient({
   invites: PendingInvite[];
 }) {
   const t = useTranslations("Members");
+  const tErr = useTranslations("Errors");
   const router = useRouter();
 
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -72,7 +73,7 @@ export function MembersPageClient({
         toast.success(t("roleChangedToast"));
         router.refresh();
       } else {
-        toast.error(res.error ?? t("roleChangedToast"));
+        toast.error(res.error ?? tErr("actionFailed"));
       }
     });
   }

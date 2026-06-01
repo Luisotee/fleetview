@@ -18,7 +18,6 @@
     "fleet": "Flotte",
     "language": "Langue",
     "members": "Membres",
-    "account": "Compte",
     "signOut": "Se déconnecter",
     "signingOut": "Déconnexion…"
   },
@@ -299,8 +298,7 @@
     "submitting": "Création du compte…",
     "invalidTitle": "Invitation indisponible",
     "invalidBody": "Ce lien d'invitation est invalide, déjà utilisé ou expiré. Demandez à un administrateur de vous en envoyer un nouveau.",
-    "backToLogin": "Aller à la connexion",
-    "successToast": "Compte créé — bienvenue !"
+    "backToLogin": "Aller à la connexion"
   },
   "Members": {
     "eyebrow": "Équipe",

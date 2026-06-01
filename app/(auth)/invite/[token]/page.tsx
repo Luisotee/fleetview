@@ -1,10 +1,12 @@
 import { eq } from "drizzle-orm";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
 import { AuthCard } from "@/components/auth/auth-card";
 import { InviteAcceptForm } from "@/components/auth/invite-accept-form";
 import { Button } from "@/components/button";
+import { getCurrentUserOrNull } from "@/lib/current-user";
 import { db } from "@/lib/db";
 import { invitations } from "@/lib/db/schema";
 
@@ -15,6 +17,12 @@ export default async function InvitePage({
 }: {
   params: Promise<{ token: string }>;
 }) {
+  // Already signed in? Go to the app. This also lands a just-accepted invitee on
+  // the home route: accepting signs them in, and the server action's automatic
+  // revalidation re-renders this page — which now redirects instead of showing
+  // the consumed invite as "unavailable".
+  if (await getCurrentUserOrNull()) redirect("/");
+
   const { token } = await params;
   const t = await getTranslations("Invite");
 
