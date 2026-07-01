@@ -123,6 +123,13 @@ export const WhatsAppStatusSchema = z.object({
 });
 export type WhatsAppStatus = z.infer<typeof WhatsAppStatusSchema>;
 
+// POST /admin/whatsapp/logout — force the Baileys device to unlink + re-pair.
+export const WhatsAppLogoutResponseSchema = z.object({
+  success: z.boolean(),
+  detail: z.string(),
+});
+export type WhatsAppLogoutResponse = z.infer<typeof WhatsAppLogoutResponseSchema>;
+
 // ── Knowledge base ───────────────────────────────────────────────────────────
 export const KbStatusSchema = z.enum(["pending", "processing", "completed", "partial", "failed"]);
 export type KbStatus = z.infer<typeof KbStatusSchema>;

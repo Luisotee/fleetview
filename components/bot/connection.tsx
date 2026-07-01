@@ -1,11 +1,14 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useTransition } from "react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/button";
 import { Icon } from "@/components/icon";
+import { Modal } from "@/components/modal";
 import { Badge, type Tone } from "@/components/primitives";
+import { logoutWhatsappAction } from "@/lib/actions/connection";
 
 type ConnState = {
   status: "connecting" | "qr" | "connected" | "disconnected" | "unavailable";
@@ -45,6 +48,9 @@ export function Connection({
   const [polledAt, setPolledAt] = useState<Date | null>(null);
   const t = useTranslations("Connection");
   const common = useTranslations("Common");
+  const tErr = useTranslations("Errors");
+  const [confirmUnlink, setConfirmUnlink] = useState(false);
+  const [unlinking, startUnlink] = useTransition();
 
   const fmtAgo = (d: Date) => {
     const s = secondsSince(d);
@@ -61,6 +67,19 @@ export function Connection({
       setState({ status: "disconnected", connected: false });
     }
   }, [botId]);
+
+  const onUnlink = () => {
+    startUnlink(async () => {
+      const res = await logoutWhatsappAction(botId);
+      if (res.ok) {
+        toast.success(t("unlinkedToast"));
+        setConfirmUnlink(false);
+        poll(); // leave the connected/disconnected state; the poll loop catches the new QR
+      } else {
+        toast.error(res.error || tErr("actionFailed"));
+      }
+    });
+  };
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -111,12 +130,48 @@ export function Connection({
               <Icon name="shield" size={11} />
               {t("securityNote")}
             </div>
-            <Button size="xs" variant="ghost" icon="refresh" onClick={poll}>
-              {common("refresh")}
-            </Button>
+            <div className="flex items-center gap-1.5">
+              {state.status !== "qr" && (
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  icon="power"
+                  onClick={() => setConfirmUnlink(true)}
+                  disabled={unlinking}
+                >
+                  {t("unlink")}
+                </Button>
+              )}
+              <Button size="xs" variant="ghost" icon="refresh" onClick={poll}>
+                {common("refresh")}
+              </Button>
+            </div>
           </div>
         )}
       </div>
+
+      <Modal
+        open={confirmUnlink}
+        onClose={() => setConfirmUnlink(false)}
+        title={t("unlinkTitle")}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setConfirmUnlink(false)} disabled={unlinking}>
+              {common("cancel")}
+            </Button>
+            <Button variant="danger" icon="power" onClick={onUnlink} disabled={unlinking}>
+              {unlinking ? t("unlinking") : t("unlinkConfirm")}
+            </Button>
+          </>
+        }
+      >
+        <div className="text-[13px] leading-relaxed text-[var(--fg-1)]">
+          {t.rich("unlinkBody", {
+            name: botName,
+            strong: (chunks) => <strong className="text-[var(--fg-0)]">{chunks}</strong>,
+          })}
+        </div>
+      </Modal>
     </div>
   );
 }

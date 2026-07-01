@@ -13,6 +13,7 @@ import {
   PromptSchema,
   SettingsResponseSchema,
   UsersResponseSchema,
+  WhatsAppLogoutResponseSchema,
   WhatsAppStatusSchema,
   type HealthRaw,
   type KbDeleteResponse,
@@ -24,6 +25,7 @@ import {
   type SettingValue,
   type SettingsResponse,
   type UsersResponse,
+  type WhatsAppLogoutResponse,
   type WhatsAppStatus,
 } from "./schemas";
 
@@ -164,6 +166,19 @@ export function getWhatsappQr(conn: BotConnection): Promise<WhatsAppStatus> {
   // client should surface quickly. The backend itself returns "unavailable"
   // (200) when Baileys is down, so a thrown error here is a real transport fault.
   return botFetchJson(conn, "/admin/whatsapp/qr", WhatsAppStatusSchema, {}, { timeoutMs: 6_000 });
+}
+
+export function logoutWhatsapp(conn: BotConnection): Promise<WhatsAppLogoutResponse> {
+  // Explicit mutating action (not a poll): the bot asks WhatsApp to unlink the
+  // Baileys device, clears its stored creds, and re-initialises so a fresh QR is
+  // issued. Give it more room than the QR poll — this does real work.
+  return botFetchJson(
+    conn,
+    "/admin/whatsapp/logout",
+    WhatsAppLogoutResponseSchema,
+    { method: "POST" },
+    { timeoutMs: 15_000 },
+  );
 }
 
 // ── Knowledge base ───────────────────────────────────────────────────────────

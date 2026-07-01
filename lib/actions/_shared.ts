@@ -8,6 +8,7 @@ export {
   deleteKb,
   deleteSetting,
   getSettings,
+  logoutWhatsapp,
   patchSettings,
   putPrompt,
   toFailure,
