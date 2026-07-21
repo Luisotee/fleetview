@@ -1,11 +1,14 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/button";
 import { Icon } from "@/components/icon";
+import { Modal } from "@/components/modal";
 import { Badge, type Tone } from "@/components/primitives";
+import { logoutWhatsappAction } from "@/lib/actions/connection";
 
 type ConnState = {
   status: "connecting" | "qr" | "connected" | "disconnected" | "unavailable";
@@ -45,6 +48,11 @@ export function Connection({
   const [polledAt, setPolledAt] = useState<Date | null>(null);
   const t = useTranslations("Connection");
   const common = useTranslations("Common");
+  const tErr = useTranslations("Errors");
+  const [confirmUnlink, setConfirmUnlink] = useState(false);
+  const [unlinking, startUnlink] = useTransition();
+  // Pending burst-poll timers, kept in a ref so they can be cleared on unmount.
+  const burstTimers = useRef<number[]>([]);
 
   const fmtAgo = (d: Date) => {
     const s = secondsSince(d);
@@ -62,6 +70,35 @@ export function Connection({
     }
   }, [botId]);
 
+  /** Poll now, then a few more times at ~2s spacing. Used right after an unlink so the
+   *  fresh pairing QR surfaces without waiting a full POLL_MS cycle (and without relying
+   *  on the backend having already flipped away from `connected`). */
+  const burstPoll = useCallback(() => {
+    burstTimers.current.forEach((id) => clearTimeout(id));
+    burstTimers.current.length = 0;
+    poll();
+    for (let i = 1; i <= 4; i++) {
+      burstTimers.current.push(window.setTimeout(poll, i * 2_000));
+    }
+  }, [poll]);
+
+  const onUnlink = () => {
+    startUnlink(async () => {
+      const res = await logoutWhatsappAction(botId);
+      if (res.ok) {
+        toast.success(t("unlinkedToast"));
+        setConfirmUnlink(false);
+        // Force out of the linked state so the poll loop (which pauses on `connected`)
+        // resumes — the backend may still report `connected` for a beat until the fresh
+        // socket emits its QR — then burst-poll to surface that QR quickly.
+        setState((s) => ({ ...s, status: "connecting", connected: false, qrSvg: undefined }));
+        burstPoll();
+      } else {
+        toast.error(res.error || tErr("actionFailed"));
+      }
+    });
+  };
+
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     poll();
@@ -74,6 +111,12 @@ export function Connection({
     }, POLL_MS);
     return () => clearInterval(id);
   }, [poll]);
+
+  // Clear any pending burst-poll timers on unmount.
+  useEffect(() => {
+    const timers = burstTimers.current;
+    return () => timers.forEach((id) => clearTimeout(id));
+  }, []);
 
   const pill = PILL[state.status] ?? PILL.unavailable;
 
@@ -111,12 +154,48 @@ export function Connection({
               <Icon name="shield" size={11} />
               {t("securityNote")}
             </div>
-            <Button size="xs" variant="ghost" icon="refresh" onClick={poll}>
-              {common("refresh")}
-            </Button>
+            <div className="flex items-center gap-1.5">
+              {state.status !== "qr" && (
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  icon="power"
+                  onClick={() => setConfirmUnlink(true)}
+                  disabled={unlinking}
+                >
+                  {t("unlink")}
+                </Button>
+              )}
+              <Button size="xs" variant="ghost" icon="refresh" onClick={poll}>
+                {common("refresh")}
+              </Button>
+            </div>
           </div>
         )}
       </div>
+
+      <Modal
+        open={confirmUnlink}
+        onClose={() => setConfirmUnlink(false)}
+        title={t("unlinkTitle")}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setConfirmUnlink(false)} disabled={unlinking}>
+              {common("cancel")}
+            </Button>
+            <Button variant="danger" icon="power" onClick={onUnlink} disabled={unlinking}>
+              {unlinking ? t("unlinking") : t("unlinkConfirm")}
+            </Button>
+          </>
+        }
+      >
+        <div className="text-[13px] leading-relaxed text-[var(--fg-1)]">
+          {t.rich("unlinkBody", {
+            name: botName,
+            strong: (chunks) => <strong className="text-[var(--fg-0)]">{chunks}</strong>,
+          })}
+        </div>
+      </Modal>
     </div>
   );
 }
