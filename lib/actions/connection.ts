@@ -1,5 +1,6 @@
 "use server";
 
+import { getTranslations } from "next-intl/server";
 import { revalidatePath } from "next/cache";
 
 import { getBotConnectionOr404, logoutWhatsapp, toFailure } from "./_shared";
@@ -15,6 +16,10 @@ export type ConnectionActionState = { ok: true } | { ok: false; error: string };
  * Let the boundary throw and map it to a friendly message (no key/QR ever surfaces).
  */
 export async function logoutWhatsappAction(botId: string): Promise<ConnectionActionState> {
+  if (!botId?.trim()) {
+    const t = await getTranslations("Errors");
+    return { ok: false, error: t("missingBotId") };
+  }
   try {
     const conn = await getBotConnectionOr404(botId);
     await logoutWhatsapp(conn);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/button";
@@ -51,6 +51,8 @@ export function Connection({
   const tErr = useTranslations("Errors");
   const [confirmUnlink, setConfirmUnlink] = useState(false);
   const [unlinking, startUnlink] = useTransition();
+  // Pending burst-poll timers, kept in a ref so they can be cleared on unmount.
+  const burstTimers = useRef<number[]>([]);
 
   const fmtAgo = (d: Date) => {
     const s = secondsSince(d);
@@ -68,13 +70,29 @@ export function Connection({
     }
   }, [botId]);
 
+  /** Poll now, then a few more times at ~2s spacing. Used right after an unlink so the
+   *  fresh pairing QR surfaces without waiting a full POLL_MS cycle (and without relying
+   *  on the backend having already flipped away from `connected`). */
+  const burstPoll = useCallback(() => {
+    burstTimers.current.forEach((id) => clearTimeout(id));
+    burstTimers.current.length = 0;
+    poll();
+    for (let i = 1; i <= 4; i++) {
+      burstTimers.current.push(window.setTimeout(poll, i * 2_000));
+    }
+  }, [poll]);
+
   const onUnlink = () => {
     startUnlink(async () => {
       const res = await logoutWhatsappAction(botId);
       if (res.ok) {
         toast.success(t("unlinkedToast"));
         setConfirmUnlink(false);
-        poll(); // leave the connected/disconnected state; the poll loop catches the new QR
+        // Force out of the linked state so the poll loop (which pauses on `connected`)
+        // resumes — the backend may still report `connected` for a beat until the fresh
+        // socket emits its QR — then burst-poll to surface that QR quickly.
+        setState((s) => ({ ...s, status: "connecting", connected: false, qrSvg: undefined }));
+        burstPoll();
       } else {
         toast.error(res.error || tErr("actionFailed"));
       }
@@ -93,6 +111,12 @@ export function Connection({
     }, POLL_MS);
     return () => clearInterval(id);
   }, [poll]);
+
+  // Clear any pending burst-poll timers on unmount.
+  useEffect(() => {
+    const timers = burstTimers.current;
+    return () => timers.forEach((id) => clearTimeout(id));
+  }, []);
 
   const pill = PILL[state.status] ?? PILL.unavailable;
 
