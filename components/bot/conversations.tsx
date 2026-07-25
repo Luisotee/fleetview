@@ -12,21 +12,22 @@ import { cn } from "@/lib/utils";
 
 const MSG_PAGE = 50;
 
-type Addressable = Pick<UserSummary, "whatsapp_jid" | "phone" | "whatsapp_lid">;
+type AddressFields = Pick<UserSummary, "whatsapp_jid" | "phone">;
 
 /**
  * Human-readable address for a conversation.
  *
  * A WhatsApp LID (`109994229891095@lid`) is an opaque account id, NOT a phone
  * number — never prefix it with "+". We show the real phone once the bot has
- * resolved one, and label the LID honestly otherwise. Note `whatsapp_lid` can
- * legitimately hold an `@s.whatsapp.net` JID on rows the backend merged, so the
- * presentation keys off `whatsapp_jid` and treats `phone` as authoritative.
+ * resolved one, and label the LID honestly otherwise. Deliberately keys off
+ * `whatsapp_jid` and never reads `whatsapp_lid`: on a row the backend merged,
+ * that column holds whatever the old JID was, which may be an
+ * `@s.whatsapp.net` JID rather than a LID.
  */
 function useAddress() {
   const t = useTranslations("Conversations");
   return useCallback(
-    (u: Addressable): string => {
+    (u: AddressFields): string => {
       const jid = u.whatsapp_jid;
       if (jid.endsWith("@g.us")) return jid.replace(/@g\.us$/, "");
       if (jid.startsWith("tg:")) return jid;
@@ -147,15 +148,25 @@ export function Conversations({
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const query = q.trim().toLowerCase();
-  // Phones are matched digits-only so "+55 11 9…", "5511 9…" and "119…" all hit
-  // the same row; the 2-digit floor keeps a stray "+" from matching everything.
+  // Numbers are matched digits-only, so "+55 11 9…", "5511 9…" and "119…" all
+  // hit the same row. The floor matters twice: an empty digit string (a lone
+  // "+") would substring-match every row, and a single digit matches so much
+  // it's noise rather than a filter.
   const queryDigits = query.replace(/\D/g, "");
   const filtered = users.filter((u) => {
     if (!query) return true;
     if ((u.name ?? "").toLowerCase().includes(query)) return true;
     if (u.whatsapp_jid.toLowerCase().includes(query)) return true;
     if ((u.whatsapp_lid ?? "").toLowerCase().includes(query)) return true;
-    return queryDigits.length > 1 && (u.phone ?? "").replace(/\D/g, "").includes(queryDigits);
+    if (queryDigits.length < 2) return false;
+    // Match the JID's local part too, not just `phone`. Whatever address() puts
+    // on screen has to find its own row when pasted back — and until a bot ships
+    // the `phone` field, the displayed "+55…" for a phone-JID row comes from the
+    // JID alone, so searching `phone` would match nothing.
+    const jidDigits = u.whatsapp_jid.replace(/@.*$/, "").replace(/\D/g, "");
+    return (
+      (u.phone ?? "").replace(/\D/g, "").includes(queryDigits) || jidDigits.includes(queryDigits)
+    );
   });
 
   const loadMoreUsers = async () => {
