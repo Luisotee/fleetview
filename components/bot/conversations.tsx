@@ -12,10 +12,35 @@ import { cn } from "@/lib/utils";
 
 const MSG_PAGE = 50;
 
-function fmtJid(jid: string): string {
-  if (jid.endsWith("@g.us")) return jid.replace(/@g\.us$/, "");
-  const num = jid.replace(/@.*$/, "").replace(/^tg:/, "tg:");
-  return num.startsWith("tg:") ? num : `+${num}`;
+type Addressable = Pick<UserSummary, "whatsapp_jid" | "phone" | "whatsapp_lid">;
+
+/**
+ * Human-readable address for a conversation.
+ *
+ * A WhatsApp LID (`109994229891095@lid`) is an opaque account id, NOT a phone
+ * number — never prefix it with "+". We show the real phone once the bot has
+ * resolved one, and label the LID honestly otherwise. Note `whatsapp_lid` can
+ * legitimately hold an `@s.whatsapp.net` JID on rows the backend merged, so the
+ * presentation keys off `whatsapp_jid` and treats `phone` as authoritative.
+ */
+function useAddress() {
+  const t = useTranslations("Conversations");
+  return useCallback(
+    (u: Addressable): string => {
+      const jid = u.whatsapp_jid;
+      if (jid.endsWith("@g.us")) return jid.replace(/@g\.us$/, "");
+      if (jid.startsWith("tg:")) return jid;
+
+      const phone = u.phone?.trim();
+      if (phone) return phone.startsWith("+") ? phone : `+${phone}`;
+
+      const local = jid.replace(/@.*$/, "");
+      if (jid.endsWith("@s.whatsapp.net")) return `+${local}`;
+      if (jid.endsWith("@lid")) return t("lid", { id: local });
+      return local;
+    },
+    [t],
+  );
 }
 
 function fmtTime(iso: string | null, locale: string): string {
@@ -111,6 +136,7 @@ export function Conversations({
   // On phones the list and transcript are separate screens; `view` picks which
   // one is on top. At md+ both panels show together, so `view` is inert there.
   const [view, setView] = useState<"list" | "thread">("list");
+  const address = useAddress();
 
   const [activeJid, setActiveJid] = useState<string | undefined>(initial.users[0]?.whatsapp_jid);
   const active = users.find((u) => u.whatsapp_jid === activeJid);
@@ -120,9 +146,17 @@ export function Conversations({
   const [loadingMsgs, setLoadingMsgs] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  const filtered = users.filter(
-    (u) => !q || (u.name ?? "").toLowerCase().includes(q.toLowerCase()) || u.whatsapp_jid.includes(q),
-  );
+  const query = q.trim().toLowerCase();
+  // Phones are matched digits-only so "+55 11 9…", "5511 9…" and "119…" all hit
+  // the same row; the 2-digit floor keeps a stray "+" from matching everything.
+  const queryDigits = query.replace(/\D/g, "");
+  const filtered = users.filter((u) => {
+    if (!query) return true;
+    if ((u.name ?? "").toLowerCase().includes(query)) return true;
+    if (u.whatsapp_jid.toLowerCase().includes(query)) return true;
+    if ((u.whatsapp_lid ?? "").toLowerCase().includes(query)) return true;
+    return queryDigits.length > 1 && (u.phone ?? "").replace(/\D/g, "").includes(queryDigits);
+  });
 
   const loadMoreUsers = async () => {
     setLoadingUsers(true);
@@ -219,12 +253,14 @@ export function Conversations({
                 className={`hairline-b flex w-full flex-col gap-1 px-4 py-3 text-left transition-colors last:border-b-0 ${isActive ? "bg-[var(--bg-2)]" : "hover:bg-[var(--bg-2)]/60"}`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="truncate text-[13px] font-semibold">{c.name ?? fmtJid(c.whatsapp_jid)}</span>
+                  <span className="truncate text-[13px] font-semibold">{c.name ?? address(c)}</span>
                   <span className="shrink-0 font-mono text-[11px] text-[var(--fg-3)]">{fmtTime(c.last_message_at, locale)}</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <ConvTypeBadge type={c.conversation_type} />
-                  <span className="truncate font-mono text-[11px] text-[var(--fg-3)]">{fmtJid(c.whatsapp_jid)}</span>
+                  <span title={c.whatsapp_jid} className="truncate font-mono text-[11px] text-[var(--fg-3)]">
+                    {address(c)}
+                  </span>
                 </div>
                 <div className="mt-0.5 font-mono text-[11.5px] text-[var(--fg-3)]">
                   {t("messagesCount", { count: c.message_count })}
@@ -272,13 +308,13 @@ export function Conversations({
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="truncate text-[14px] font-semibold tracking-tight">
-                    {active.name ?? fmtJid(active.whatsapp_jid)}
+                    {active.name ?? address(active)}
                   </span>
                   <ConvTypeBadge type={active.conversation_type} />
                   <ChannelPill channel={primaryChannel} />
                 </div>
-                <div className="truncate font-mono text-[12px] text-[var(--fg-3)]">
-                  {fmtJid(active.whatsapp_jid)} · {t("messagesCount", { count: active.message_count })}
+                <div title={active.whatsapp_jid} className="truncate font-mono text-[12px] text-[var(--fg-3)]">
+                  {address(active)} · {t("messagesCount", { count: active.message_count })}
                 </div>
               </div>
             </div>

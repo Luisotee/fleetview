@@ -81,6 +81,11 @@ export type SettingsResponse = z.infer<typeof SettingsResponseSchema>;
 export const UserSummarySchema = z.object({
   whatsapp_jid: z.string(),
   name: z.string().nullable(),
+  // Added by newer bots; older deployments omit these keys entirely, so they are
+  // optional AND nullable — we talk to independently-deployed bots that upgrade
+  // on their own schedule.
+  phone: z.string().nullable().optional(),
+  whatsapp_lid: z.string().nullable().optional(),
   conversation_type: z.enum(["private", "group"]),
   message_count: z.number(),
   last_message_at: z.string().nullable(),
