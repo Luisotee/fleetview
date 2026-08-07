@@ -13,6 +13,7 @@ export {
   putPrompt,
   toFailure,
   uploadKb,
+  uploadKbBatch,
 } from "@/lib/bot-api";
 export type { Prompt, SettingValue, SettingsResponse } from "@/lib/bot-api";
 

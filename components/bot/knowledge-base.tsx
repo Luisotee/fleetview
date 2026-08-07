@@ -10,9 +10,13 @@ import { Icon } from "@/components/icon";
 import { IconButton } from "@/components/button";
 import { Modal } from "@/components/modal";
 import { KPI, MiniStat, StatusBadge } from "@/components/primitives";
-import { deleteKbAction, uploadKbAction } from "@/lib/actions/kb";
-import type { KbDocument } from "@/lib/bot-api";
-import { KB_MAX_FILE_SIZE_BYTES } from "@/lib/bots-shared";
+import { deleteKbAction, uploadKbBatchAction } from "@/lib/actions/kb";
+import type { KbDocument, KbFileUploadResult } from "@/lib/bot-api";
+import {
+  KB_MAX_BATCH_BYTES,
+  KB_MAX_BATCH_FILES,
+  KB_MAX_FILE_SIZE_BYTES,
+} from "@/lib/bots-shared";
 
 function fmtBytes(n: number | null | undefined): string {
   if (n == null) return "—";
@@ -52,6 +56,28 @@ function KbStatusBadge({ status }: { status: KbDocument["status"] }) {
   );
 }
 
+/**
+ * Split a selection into request-sized groups. Each group stays under
+ * KB_MAX_BATCH_BYTES so the Server Action body clears next.config's 55MB cap; a
+ * file larger than the budget still gets a group of its own rather than being lost.
+ */
+function chunkFiles(files: File[]): File[][] {
+  const chunks: File[][] = [];
+  let current: File[] = [];
+  let size = 0;
+  for (const file of files) {
+    if (current.length > 0 && (size + file.size > KB_MAX_BATCH_BYTES || current.length >= KB_MAX_BATCH_FILES)) {
+      chunks.push(current);
+      current = [];
+      size = 0;
+    }
+    current.push(file);
+    size += file.size;
+  }
+  if (current.length > 0) chunks.push(current);
+  return chunks;
+}
+
 export function KnowledgeBase({
   botId,
   initial,
@@ -65,6 +91,8 @@ export function KnowledgeBase({
   const [uploading, startUpload] = useTransition();
   const [pendingDelete, setPendingDelete] = useState<KbDocument | null>(null);
   const [deleting, startDelete] = useTransition();
+  const [results, setResults] = useState<KbFileUploadResult[]>([]);
+  const [progress, setProgress] = useState({ done: 0, total: 0 });
   const fileRef = useRef<HTMLInputElement>(null);
   const t = useTranslations("Knowledge");
   const common = useTranslations("Common");
@@ -80,30 +108,81 @@ export function KnowledgeBase({
 
   const onPick = () => fileRef.current?.click();
 
-  const onFile = (file: File | undefined) => {
-    if (!file) return;
-    if (file.size > KB_MAX_FILE_SIZE_BYTES) {
-      toast.error(t("fileTooLarge", { max: KB_MAX_FILE_SIZE_BYTES / (1024 * 1024) }));
+  const onFiles = (picked: File[]) => {
+    if (picked.length === 0) return;
+
+    // Reject locally what the bot would reject anyway, so a bad file never costs a request.
+    const rejected: KbFileUploadResult[] = [];
+    const sendable: File[] = [];
+    for (const file of picked) {
+      if (!file.name.toLowerCase().endsWith(".pdf")) {
+        rejected.push({ filename: file.name, status: "rejected", error: t("notPdf") });
+      } else if (file.size > KB_MAX_FILE_SIZE_BYTES) {
+        rejected.push({
+          filename: file.name,
+          status: "rejected",
+          error: t("fileTooLarge", { max: KB_MAX_FILE_SIZE_BYTES / (1024 * 1024) }),
+        });
+      } else {
+        sendable.push(file);
+      }
+    }
+
+    setResults(rejected);
+    setProgress({ done: 0, total: picked.length - sendable.length });
+    if (sendable.length === 0) {
       if (fileRef.current) fileRef.current.value = "";
+      toast.error(t("batchSummary", { accepted: 0, rejected: rejected.length }));
       return;
     }
-    const form = new FormData();
-    form.append("file", file);
+
+    const chunks = chunkFiles(sendable);
+    setProgress({ done: rejected.length, total: picked.length });
+
     startUpload(async () => {
-      try {
-        const res = await uploadKbAction(botId, form);
-        if (res.ok) {
-          toast.success(res.message || t("uploadToast"));
-          router.refresh();
-        } else {
-          toast.error(res.error);
+      const collected: KbFileUploadResult[] = [...rejected];
+      let done = rejected.length;
+      for (const chunk of chunks) {
+        const form = new FormData();
+        for (const file of chunk) form.append("files", file);
+        try {
+          const res = await uploadKbBatchAction(botId, form);
+          if (res.ok) {
+            collected.push(...res.results);
+          } else {
+            // One chunk failing shouldn't strand the others — mark it and keep going.
+            collected.push(
+              ...chunk.map((f): KbFileUploadResult => ({
+                filename: f.name,
+                status: "rejected",
+                error: res.error,
+              })),
+            );
+          }
+        } catch (err) {
+          console.error("KB batch upload failed", err);
+          collected.push(
+            ...chunk.map((f): KbFileUploadResult => ({
+              filename: f.name,
+              status: "rejected",
+              error: t("uploadFailed"),
+            })),
+          );
         }
-      } catch (err) {
-        console.error("KB upload failed", err);
-        toast.error(t("uploadFailed"));
-      } finally {
-        if (fileRef.current) fileRef.current.value = "";
+        done += chunk.length;
+        setResults([...collected]);
+        setProgress({ done, total: picked.length });
       }
+
+      if (fileRef.current) fileRef.current.value = "";
+      const accepted = collected.filter((r) => r.status === "accepted").length;
+      const failed = collected.length - accepted;
+      if (failed === 0) {
+        toast.success(t("batchAllAccepted", { accepted }));
+      } else {
+        toast.warning(t("batchSummary", { accepted, rejected: failed }));
+      }
+      router.refresh();
     });
   };
 
@@ -150,9 +229,10 @@ export function KnowledgeBase({
       <input
         ref={fileRef}
         type="file"
+        multiple
         accept="application/pdf,.pdf"
         className="hidden"
-        onChange={(e) => onFile(e.target.files?.[0])}
+        onChange={(e) => onFiles(Array.from(e.target.files ?? []))}
       />
       <button
         onClick={onPick}
@@ -168,7 +248,11 @@ export function KnowledgeBase({
             <div>
               <div className="text-[14px] font-semibold tracking-tight">{t("uploadTitle")}</div>
               <div className="mt-0.5 text-[12.5px] text-[var(--fg-2)]">
-                {uploading ? t("uploading") : t("uploadHint")}
+                {!uploading
+                  ? t("uploadHint")
+                  : progress.total > 1
+                    ? t("uploadingProgress", { done: progress.done, total: progress.total })
+                    : t("uploading")}
               </div>
             </div>
           </div>
@@ -177,6 +261,46 @@ export function KnowledgeBase({
           </span>
         </div>
       </button>
+
+      {/* Per-file outcome of the last batch. */}
+      {results.length > 0 && (
+        <div className="card mt-5 overflow-hidden">
+          <div className="hairline-b flex items-center justify-between gap-3 px-5 py-3">
+            <div className="flex items-center gap-3">
+              <h3 className="text-[13.5px] font-semibold tracking-tight">{t("batchResults")}</h3>
+              <span className="font-mono text-[11.5px] text-[var(--fg-3)]">
+                {f.number(results.length)}
+              </span>
+            </div>
+            <Button variant="ghost" onClick={() => setResults([])} disabled={uploading}>
+              {t("dismissResults")}
+            </Button>
+          </div>
+          {results.map((r, i) => (
+            <div
+              key={`${r.filename}-${i}`}
+              className="hairline-b flex items-start justify-between gap-3 px-4 py-2.5 last:border-b-0 md:px-5"
+            >
+              <div className="min-w-0">
+                <div className="break-words text-[12.5px] font-medium leading-snug">{r.filename}</div>
+                {r.status === "rejected" && r.error && (
+                  <div className="mt-1 font-mono text-[11px] leading-snug text-rose-300/90">
+                    <Icon name="alert" size={11} className="mr-1 inline -translate-y-px" />
+                    {r.error}
+                  </div>
+                )}
+              </div>
+              <div className="shrink-0">
+                {r.status === "accepted" ? (
+                  <StatusBadge status="healthy" label={t("resultAccepted")} compact />
+                ) : (
+                  <StatusBadge status="down" label={t("resultRejected")} compact />
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Documents table */}
       <div className="card mt-5 overflow-hidden">

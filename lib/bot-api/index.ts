@@ -5,6 +5,7 @@ import { cache } from "react";
 import { type BotConnection, botFetch, botFetchJson } from "./client";
 import {
   HealthRawSchema,
+  KbBatchUploadResponseSchema,
   KbDeleteResponseSchema,
   KbListResponseSchema,
   KbUploadResponseSchema,
@@ -16,6 +17,7 @@ import {
   WhatsAppLogoutResponseSchema,
   WhatsAppStatusSchema,
   type HealthRaw,
+  type KbBatchUploadResponse,
   type KbDeleteResponse,
   type KbListResponse,
   type KbUploadResponse,
@@ -200,6 +202,23 @@ export function uploadKb(conn: BotConnection, file: File): Promise<KbUploadRespo
     KbUploadResponseSchema,
     { method: "POST", body: form },
     { timeoutMs: 60_000 },
+  );
+}
+
+/**
+ * Multi-file upload. The bot validates each file independently and returns a
+ * per-file result, so a rejected PDF doesn't fail the rest of the batch. The long
+ * timeout is deliberate: the endpoint parses every PDF inline before responding.
+ */
+export function uploadKbBatch(conn: BotConnection, files: File[]): Promise<KbBatchUploadResponse> {
+  const form = new FormData();
+  for (const file of files) form.append("files", file, file.name);
+  return botFetchJson(
+    conn,
+    "/knowledge-base/upload/batch",
+    KbBatchUploadResponseSchema,
+    { method: "POST", body: form },
+    { timeoutMs: 180_000 },
   );
 }
 

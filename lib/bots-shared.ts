@@ -56,3 +56,15 @@ export type PromptVersion = {
  * body, not the file), so don't raise this to match it.
  */
 export const KB_MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024;
+
+/**
+ * Client-side chunking budget for a multi-file upload. A batch is split into
+ * sub-batches whose combined size stays under this, so each Server Action request
+ * stays comfortably below the 55MB bodySizeLimit in next.config.ts (the multipart
+ * envelope makes the body larger than the sum of the files). A single file bigger
+ * than this but under KB_MAX_FILE_SIZE_BYTES still gets a chunk of its own.
+ */
+export const KB_MAX_BATCH_BYTES = 45 * 1024 * 1024;
+
+/** Cap on files per request, so a chunk of tiny PDFs can't become a 500-part body. */
+export const KB_MAX_BATCH_FILES = 20;

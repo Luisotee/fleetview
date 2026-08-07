@@ -169,6 +169,26 @@ export const KbUploadResponseSchema = z.object({
 });
 export type KbUploadResponse = z.infer<typeof KbUploadResponseSchema>;
 
+// POST /knowledge-base/upload/batch — mirrors FileUploadResult / BatchUploadResponse
+// in ai-boilerplate's schemas.py. Per-file outcome, so one bad PDF doesn't sink the batch.
+export const KbFileUploadResultSchema = z.object({
+  filename: z.string(),
+  status: z.enum(["accepted", "rejected"]),
+  document_id: z.string().nullable().optional(),
+  message: z.string().nullable().optional(),
+  error: z.string().nullable().optional(),
+});
+export type KbFileUploadResult = z.infer<typeof KbFileUploadResultSchema>;
+
+export const KbBatchUploadResponseSchema = z.object({
+  total_files: z.number(),
+  accepted: z.number(),
+  rejected: z.number(),
+  results: z.array(KbFileUploadResultSchema),
+  message: z.string(),
+});
+export type KbBatchUploadResponse = z.infer<typeof KbBatchUploadResponseSchema>;
+
 export const KbDeleteResponseSchema = z.object({
   success: z.boolean(),
   message: z.string(),
