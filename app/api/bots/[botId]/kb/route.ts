@@ -21,6 +21,13 @@ export const dynamic = "force-dynamic";
  *
  * NOTE: app/api/* sits outside the (app) session gate and there is no middleware, so the
  * session check here is load-bearing.
+ *
+ * Authorization is session-only by design, and that is the complete boundary: FleetView
+ * is a single-org control plane whose whole point is a shared fleet view. `bots` has no
+ * owner column (`createdBy` is an audit field, not an ACL), listBots/getBot are unscoped,
+ * and every bot tab already renders to any signed-in member. This route deliberately
+ * mirrors app/(app)/bots/[botId]/knowledge/page.tsx and exposes a strict subset of what
+ * that page shows the same user — so there is no per-user ownership check to add here.
  */
 export async function GET(_req: Request, { params }: { params: Promise<{ botId: string }> }) {
   const user = await getCurrentUserOrNull();
