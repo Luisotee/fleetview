@@ -2,7 +2,7 @@
 
 import { useFormatter, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/button";
@@ -10,9 +10,37 @@ import { Icon } from "@/components/icon";
 import { IconButton } from "@/components/button";
 import { Modal } from "@/components/modal";
 import { KPI, MiniStat, StatusBadge } from "@/components/primitives";
-import { deleteKbAction, uploadKbAction } from "@/lib/actions/kb";
+import { deleteKbAction, uploadKbBatchAction } from "@/lib/actions/kb";
 import type { KbDocument } from "@/lib/bot-api";
-import { KB_MAX_FILE_SIZE_BYTES } from "@/lib/bots-shared";
+import {
+  KB_MAX_BATCH_FILES,
+  KB_MAX_FILE_SIZE_BYTES,
+  KB_MAX_SELECTION_BYTES,
+  KB_MAX_UPLOAD_REQUESTS,
+  kbFileKey,
+  packKbUploadGroups,
+} from "@/lib/bots-shared";
+
+/** Poll cadence while documents are still being ingested. 12s => 5 req/min/tab, which
+ *  leaves ample room in the bot's 30/min per-IP budget for other pages and operators. */
+const KB_POLL_MS = 12_000;
+/** ~10 minutes. A document wedged in "processing" (bot died mid-parse) must not poll
+ *  forever, and a forgotten open tab must not spend the bot's request budget all day. */
+const KB_POLL_MAX_TICKS = 50;
+
+const MAX_FILE_MB = KB_MAX_FILE_SIZE_BYTES / (1024 * 1024);
+
+type QueueStatus = "queued" | "uploading" | "accepted" | "rejected";
+
+type QueuedFile = {
+  /** kbFileKey(file) — React key, de-dup token, and result-attribution token. */
+  key: string;
+  file: File;
+  status: QueueStatus;
+  /** Client pre-validation reason OR the bot's per-file rejection reason. */
+  error: string | null;
+  documentId: string | null;
+};
 
 function fmtBytes(n: number | null | undefined): string {
   if (n == null) return "—";
@@ -41,6 +69,8 @@ function KbStatusBadge({ status }: { status: KbDocument["status"] }) {
       </span>
     );
   }
+  // "pending" (template, castanha) and "queued" (curupira) are the same lifecycle
+  // state — accepted, not started — so they render identically.
   return (
     <span
       className="inline-flex items-center gap-1.5 rounded-full text-[11.5px] font-medium uppercase tracking-wider text-[var(--fg-2)]"
@@ -48,6 +78,32 @@ function KbStatusBadge({ status }: { status: KbDocument["status"] }) {
     >
       <Icon name="clock" size={11} />
       {t("statusPending")}
+    </span>
+  );
+}
+
+function QueueStatusChip({ status }: { status: QueueStatus }) {
+  const t = useTranslations("Knowledge");
+  if (status === "accepted") return <StatusBadge status="healthy" label={t("queueAccepted")} compact />;
+  if (status === "rejected") return <StatusBadge status="down" label={t("queueRejected")} compact />;
+  if (status === "uploading") {
+    return (
+      <span
+        className="inline-flex items-center gap-2 rounded-full text-[11.5px] font-medium uppercase tracking-wider text-sky-300"
+        style={{ background: "rgba(96,165,250,0.10)", padding: "3px 10px" }}
+      >
+        <Icon name="loader" size={11} className="spin" />
+        {t("queueUploading")}
+      </span>
+    );
+  }
+  return (
+    <span
+      className="inline-flex items-center gap-1.5 rounded-full text-[11.5px] font-medium uppercase tracking-wider text-[var(--fg-2)]"
+      style={{ background: "rgba(255,255,255,0.04)", padding: "3px 10px" }}
+    >
+      <Icon name="clock" size={11} />
+      {t("queueQueued")}
     </span>
   );
 }
@@ -63,47 +119,194 @@ export function KnowledgeBase({
 }) {
   const router = useRouter();
   const [uploading, startUpload] = useTransition();
+  const [queue, setQueue] = useState<QueuedFile[]>([]);
+  const [dragDepth, setDragDepth] = useState(0);
   const [pendingDelete, setPendingDelete] = useState<KbDocument | null>(null);
   const [deleting, startDelete] = useTransition();
   const fileRef = useRef<HTMLInputElement>(null);
   const t = useTranslations("Knowledge");
+  const tErr = useTranslations("Errors");
   const common = useTranslations("Common");
   const f = useFormatter();
 
-  const docs = initial;
+  // The documents list is server-rendered but also refreshed by the poll below, so it
+  // needs local state.
+  const [docs, setDocs] = useState<KbDocument[]>(initial);
+  const [docTotal, setDocTotal] = useState(total);
+
+  // Re-seed whenever a navigation or router.refresh() delivers fresh props. Adjusting
+  // state during render is React's recommended alternative to a prop-sync effect — the
+  // same pattern components/fleet/bot-form-modal.tsx uses to reset on reopen.
+  const [seeded, setSeeded] = useState(initial);
+  if (initial !== seeded) {
+    setSeeded(initial);
+    setDocs(initial);
+    setDocTotal(total);
+  }
+
   const counts = docs.reduce<Record<string, number>>((a, d) => {
     a[d.status] = (a[d.status] ?? 0) + 1;
     return a;
   }, {});
+  // "queued" (curupira) and "pending" (template/castanha) both mean not-yet-started.
+  const queueDepth = (counts.queued ?? 0) + (counts.pending ?? 0) + (counts.processing ?? 0);
   const totalChunks = docs.reduce((s, d) => s + (d.chunk_count || 0), 0);
   const totalBytes = docs.reduce((s, d) => s + (d.file_size_bytes || 0), 0);
 
-  const onPick = () => fileRef.current?.click();
-
-  const onFile = (file: File | undefined) => {
-    if (!file) return;
-    if (file.size > KB_MAX_FILE_SIZE_BYTES) {
-      toast.error(t("fileTooLarge", { max: KB_MAX_FILE_SIZE_BYTES / (1024 * 1024) }));
-      if (fileRef.current) fileRef.current.value = "";
-      return;
+  // ── Polling ────────────────────────────────────────────────────────────────
+  const refreshDocs = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/bots/${botId}/kb`, { cache: "no-store" });
+      if (!res.ok) return; // 401/404/503 — skip this tick, keep the last good list
+      const data = (await res.json()) as { documents: KbDocument[]; total: number };
+      setDocs(data.documents);
+      setDocTotal(data.total);
+    } catch {
+      // Transport blip: keep what we have and try again next tick.
     }
-    const form = new FormData();
-    form.append("file", file);
-    startUpload(async () => {
-      try {
-        const res = await uploadKbAction(botId, form);
-        if (res.ok) {
-          toast.success(res.message || t("uploadToast"));
-          router.refresh();
-        } else {
-          toast.error(res.error);
-        }
-      } catch (err) {
-        console.error("KB upload failed", err);
-        toast.error(t("uploadFailed"));
-      } finally {
-        if (fileRef.current) fileRef.current.value = "";
+  }, [botId]);
+
+  const ingesting = docs.some(
+    (d) => d.status === "queued" || d.status === "pending" || d.status === "processing",
+  );
+
+  useEffect(() => {
+    if (!ingesting) return;
+    let ticks = 0;
+    const id = setInterval(() => {
+      if (++ticks > KB_POLL_MAX_TICKS) {
+        clearInterval(id);
+        return;
       }
+      if (document.hidden) return;
+      void refreshDocs();
+    }, KB_POLL_MS);
+    return () => clearInterval(id);
+  }, [ingesting, refreshDocs]);
+
+  // Dropping a file anywhere OUTSIDE the dropzone makes the browser navigate to it,
+  // which would destroy the staged queue. Swallow those drops globally.
+  useEffect(() => {
+    const block = (e: DragEvent) => e.preventDefault();
+    window.addEventListener("dragover", block);
+    window.addEventListener("drop", block);
+    return () => {
+      window.removeEventListener("dragover", block);
+      window.removeEventListener("drop", block);
+    };
+  }, []);
+
+  // ── Staging ────────────────────────────────────────────────────────────────
+  const buildRow = (file: File): QueuedFile => {
+    const base = { key: kbFileKey(file), file, documentId: null };
+    if (!/\.pdf$/i.test(file.name)) {
+      return { ...base, status: "rejected", error: tErr("pdfOnly") };
+    }
+    if (file.size === 0) return { ...base, status: "rejected", error: t("emptyFile") };
+    if (file.size > KB_MAX_FILE_SIZE_BYTES) {
+      return { ...base, status: "rejected", error: t("fileTooLarge", { max: MAX_FILE_MB }) };
+    }
+    return { ...base, status: "queued", error: null };
+  };
+
+  const addFiles = (picked: FileList | File[] | null) => {
+    const incoming = picked ? Array.from(picked) : [];
+    if (incoming.length === 0) return;
+
+    const seen = new Set(queue.map((r) => r.key));
+    const rows: QueuedFile[] = [];
+    let duplicates = 0;
+    for (const file of incoming) {
+      const key = kbFileKey(file);
+      if (seen.has(key)) {
+        duplicates += 1;
+        continue;
+      }
+      seen.add(key);
+      rows.push(buildRow(file));
+    }
+
+    // Rejected rows don't consume the cap — the cap is about upload volume.
+    const room = KB_MAX_BATCH_FILES - queue.filter((r) => r.status !== "rejected").length;
+    const admitted = rows.slice(0, Math.max(0, room));
+    const skipped = rows.length - admitted.length;
+
+    if (admitted.length > 0) setQueue((cur) => [...cur, ...admitted]);
+    if (duplicates > 0) toast.info(t("duplicateSkipped", { count: duplicates }));
+    if (skipped > 0) toast.error(t("tooManyFiles", { max: KB_MAX_BATCH_FILES, count: skipped }));
+  };
+
+  const removeRow = (key: string) => setQueue((cur) => cur.filter((r) => r.key !== key));
+  const clearFinished = () =>
+    setQueue((cur) => cur.filter((r) => r.status === "queued" || r.status === "uploading"));
+
+  // ── Submit ─────────────────────────────────────────────────────────────────
+  const pendingRows = queue.filter((r) => r.status === "queued");
+  // Rows still in play. Distinct from pendingRows because a row flips to "uploading" the
+  // moment its group is sent, which would otherwise collapse the footer count to zero
+  // mid-submit ("Uploading 0 files…").
+  const activeRows = queue.filter((r) => r.status === "queued" || r.status === "uploading");
+  const activeBytes = activeRows.reduce((s, r) => s + r.file.size, 0);
+  const groups = packKbUploadGroups(pendingRows, (r) => r.file.size);
+  const tooManyGroups = groups.length > KB_MAX_UPLOAD_REQUESTS;
+
+  const submit = () => {
+    if (pendingRows.length === 0 || tooManyGroups) return;
+
+    startUpload(async () => {
+      let accepted = 0;
+      let rejected = 0;
+
+      for (const group of groups) {
+        const keys = new Set(group.map((r) => r.key));
+        setQueue((rows) =>
+          rows.map((r) => (keys.has(r.key) ? { ...r, status: "uploading", error: null } : r)),
+        );
+
+        const form = new FormData();
+        for (const row of group) {
+          form.append("files", row.file, row.file.name);
+          form.append("keys", row.key); // index-aligned with `files`
+        }
+
+        try {
+          const res = await uploadKbBatchAction(botId, form);
+          if (!res.ok) {
+            // Put the group back so nothing is lost, and stop: continuing would burn
+            // more of the bot's 5/min budget for the same outcome.
+            setQueue((rows) => rows.map((r) => (keys.has(r.key) ? { ...r, status: "queued" } : r)));
+            toast.error(res.error);
+            break;
+          }
+          accepted += res.accepted;
+          rejected += res.rejected;
+          const byKey = new Map(res.outcomes.map((o) => [o.key, o]));
+          setQueue((rows) =>
+            rows.map((r) => {
+              const o = byKey.get(r.key);
+              if (!o) return r;
+              return o.status === "accepted"
+                ? { ...r, status: "accepted", error: null, documentId: o.documentId }
+                : { ...r, status: "rejected", error: o.error ?? t("uploadFailed") };
+            }),
+          );
+        } catch (err) {
+          // THROWN, not returned: the Server Action request itself failed — most likely
+          // Next rejected the body against serverActions.bodySizeLimit, or the connection
+          // dropped mid-upload. Without this catch the whole transition callback unwinds
+          // and these rows stay stuck on "uploading" forever.
+          console.error("KB batch upload failed", err);
+          setQueue((rows) => rows.map((r) => (keys.has(r.key) ? { ...r, status: "queued" } : r)));
+          toast.error(t("uploadInterrupted"));
+          break;
+        }
+      }
+
+      if (accepted > 0 && rejected === 0) toast.success(t("batchAcceptedToast", { count: accepted }));
+      else if (accepted === 0 && rejected > 0) toast.error(t("batchAllRejectedToast", { count: rejected }));
+      else if (accepted > 0 && rejected > 0) toast.warning(t("batchMixedToast", { accepted, rejected }));
+
+      router.refresh();
     });
   };
 
@@ -122,22 +325,33 @@ export function KnowledgeBase({
     });
   };
 
+  // An accepted row stops being noise the instant its real document row lands in the
+  // table below. Derived, not synced: no effect, no render-phase setState, and it works
+  // for both the post-upload refresh and the poll. The bot orders the list upload_date
+  // DESC at limit 100, so a freshly accepted document is always on the first page.
+  const docIds = new Set(docs.map((d) => d.id));
+  const visibleQueue = queue.filter(
+    (r) => !(r.status === "accepted" && r.documentId && docIds.has(r.documentId)),
+  );
+  const hasFinished = visibleQueue.some((r) => r.status === "accepted" || r.status === "rejected");
+  const dragging = dragDepth > 0;
+
   return (
     <div className="mx-auto max-w-[1400px] px-4 pb-24 pt-6 md:px-6 md:pb-6">
       {/* Phones: compact 3-up stats. */}
       <div className="mb-4 grid grid-cols-3 gap-2 md:hidden">
-        <MiniStat label={t("miniTotal")} value={f.number(total)} sub={t("miniTotalSub")} />
+        <MiniStat label={t("miniTotal")} value={f.number(docTotal)} sub={t("miniTotalSub")} />
         <MiniStat label={t("miniReady")} value={f.number(counts.completed ?? 0)} sub={t("miniReadySub")} />
-        <MiniStat label={t("miniQueue")} value={f.number(counts.processing ?? 0)} sub={t("miniQueueSub")} />
+        <MiniStat label={t("miniQueue")} value={f.number(queueDepth)} sub={t("miniQueueSub")} />
       </div>
       {/* Desktop: KPI cards. */}
       <div className="mb-5 hidden grid-cols-2 gap-3 md:grid lg:grid-cols-3">
         <KPI
           label={t("kpiDocuments")}
-          value={f.number(total)}
+          value={f.number(docTotal)}
           sublabel={t("kpiDocsSub", {
             completed: counts.completed ?? 0,
-            processing: counts.processing ?? 0,
+            processing: queueDepth,
             failed: counts.failed ?? 0,
           })}
           icon="fileText"
@@ -151,39 +365,178 @@ export function KnowledgeBase({
         ref={fileRef}
         type="file"
         accept="application/pdf,.pdf"
+        multiple
         className="hidden"
-        onChange={(e) => onFile(e.target.files?.[0])}
+        onChange={(e) => {
+          addFiles(e.target.files);
+          e.target.value = ""; // so re-picking the same file fires `change` again
+        }}
       />
       <button
-        onClick={onPick}
-        disabled={uploading}
-        className={`card w-full cursor-pointer text-left ${uploading ? "" : "card-interactive"}`}
-        style={{ borderStyle: "dashed" }}
+        type="button"
+        onClick={() => fileRef.current?.click()}
+        onDragEnter={(e) => {
+          e.preventDefault();
+          // Depth counting, not a boolean: dragleave fires every time the pointer
+          // crosses a CHILD element's boundary, so a naive flag flickers off over the
+          // inner text.
+          setDragDepth((d) => d + 1);
+        }}
+        onDragOver={(e) => {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "copy"; // omit and no drop event fires at all
+        }}
+        onDragLeave={(e) => {
+          e.preventDefault();
+          setDragDepth((d) => Math.max(0, d - 1));
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragDepth(0);
+          addFiles(e.dataTransfer.files);
+        }}
+        className="card card-interactive w-full cursor-pointer text-left"
+        style={{
+          borderStyle: "dashed",
+          ...(dragging
+            ? { borderColor: "rgba(91,140,255,0.55)", background: "rgba(91,140,255,0.06)" }
+            : null),
+        }}
       >
         <div className="flex items-center justify-between gap-4 p-4 md:gap-5 md:p-5">
           <div className="flex items-center gap-3 md:gap-4">
-            <div className="rounded-xl p-3" style={{ background: "rgba(91,140,255,0.10)", border: "1px solid rgba(91,140,255,0.25)" }}>
-              <Icon name={uploading ? "loader" : "upload"} size={18} className={`text-[#a8c0ff] ${uploading ? "spin" : ""}`} />
+            <div
+              className="rounded-xl p-3"
+              style={{ background: "rgba(91,140,255,0.10)", border: "1px solid rgba(91,140,255,0.25)" }}
+            >
+              <Icon name="upload" size={18} className="text-[#a8c0ff]" />
             </div>
             <div>
               <div className="text-[14px] font-semibold tracking-tight">{t("uploadTitle")}</div>
               <div className="mt-0.5 text-[12.5px] text-[var(--fg-2)]">
-                {uploading ? t("uploading") : t("uploadHint")}
+                {dragging ? t("dropHere") : t("uploadHint")}
+              </div>
+              <div className="mt-0.5 text-[11.5px] text-[var(--fg-3)]">
+                {t("uploadLimits", { maxMb: MAX_FILE_MB, maxFiles: KB_MAX_BATCH_FILES })}
               </div>
             </div>
           </div>
           <span className="btn btn-primary shrink-0">
-            <Icon name="plus" size={14} /> {t("selectFile")}
+            <Icon name="plus" size={14} /> {t("selectFiles")}
           </span>
         </div>
       </button>
+
+      {/* Staged queue */}
+      {visibleQueue.length > 0 && (
+        <div className="card mt-4 overflow-hidden">
+          <div className="hairline-b flex items-center justify-between gap-3 px-5 py-3">
+            <div className="flex items-center gap-3">
+              <h3 className="text-[13.5px] font-semibold tracking-tight">{t("stagedTitle")}</h3>
+              <span className="font-mono text-[11.5px] text-[var(--fg-3)]">
+                {f.number(visibleQueue.length)}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              {hasFinished && (
+                <Button variant="ghost" size="xs" onClick={clearFinished} disabled={uploading}>
+                  {t("clearFinished")}
+                </Button>
+              )}
+              <Button variant="ghost" size="xs" onClick={() => setQueue([])} disabled={uploading}>
+                {t("clearAll")}
+              </Button>
+            </div>
+          </div>
+
+          {/* Capped so the Upload action never scrolls out of reach at 20 rows. */}
+          <div className="scroll max-h-[380px] overflow-y-auto">
+            {visibleQueue.map((row) => (
+              <div key={row.key} className="hairline-b flex items-start gap-2.5 px-4 py-2.5 last:border-b-0">
+                <div
+                  className="shrink-0 rounded-md p-2"
+                  style={{ background: "rgba(239,107,107,0.10)", color: "#fca5a5" }}
+                >
+                  <Icon name="pdf" size={16} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[12.5px] font-semibold leading-snug">{row.file.name}</div>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <QueueStatusChip status={row.status} />
+                    <span className="font-mono text-[10.5px] text-[var(--fg-3)]">
+                      {fmtBytes(row.file.size)}
+                    </span>
+                  </div>
+                  {row.error && (
+                    <div className="mt-1 break-words font-mono text-[11px] leading-snug text-rose-300/90">
+                      <Icon name="alert" size={11} className="mr-1 inline -translate-y-px" />
+                      {row.error}
+                    </div>
+                  )}
+                </div>
+                <IconButton
+                  icon="x"
+                  title={t("removeFromQueue")}
+                  size={28}
+                  disabled={uploading}
+                  onClick={() => removeRow(row.key)}
+                />
+              </div>
+            ))}
+          </div>
+
+          {tooManyGroups && (
+            <div
+              className="mx-4 mt-3 flex items-start gap-2 rounded-lg px-3 py-2 text-[12px] leading-snug"
+              style={{
+                background: "rgba(239,107,107,0.08)",
+                border: "1px solid rgba(239,107,107,0.25)",
+                color: "#fca5a5",
+              }}
+            >
+              <Icon name="alertCircle" size={14} className="mt-px shrink-0" />
+              <span>
+                {t("selectionTooLarge", {
+                  maxMb: Math.round(KB_MAX_SELECTION_BYTES / (1024 * 1024)),
+                })}
+              </span>
+            </div>
+          )}
+
+          {/* Only while something is still uploadable — a queue of purely rejected rows
+              needs the Clear buttons, not a disabled "Upload 0 files". */}
+          {activeRows.length > 0 && (
+            <div className="hairline-t flex flex-wrap items-center justify-between gap-3 bg-[var(--bg-2)]/30 px-4 py-2.5">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-[var(--fg-3)]">
+                <span className="font-mono">
+                  {t("stagedReady", { count: activeRows.length, size: fmtBytes(activeBytes) })}
+                </span>
+                {groups.length > 1 && !tooManyGroups && (
+                  <span className="font-mono">· {t("splitNote", { count: groups.length })}</span>
+                )}
+              </div>
+              <Button
+                variant="primary"
+                icon="upload"
+                onClick={submit}
+                loading={uploading}
+                disabled={pendingRows.length === 0 || tooManyGroups}
+              >
+                {uploading
+                  ? t("uploadingN", { count: activeRows.length })
+                  : t("uploadN", { count: activeRows.length })}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Documents table */}
       <div className="card mt-5 overflow-hidden">
         <div className="hairline-b flex items-center justify-between gap-3 px-5 py-3">
           <div className="flex items-center gap-3">
             <h3 className="text-[13.5px] font-semibold tracking-tight">{t("documents")}</h3>
-            <span className="font-mono text-[11.5px] text-[var(--fg-3)]">{f.number(total)}</span>
+            <span className="font-mono text-[11.5px] text-[var(--fg-3)]">{f.number(docTotal)}</span>
           </div>
         </div>
         {/* Phones: document cards (the table overflows on small screens). */}

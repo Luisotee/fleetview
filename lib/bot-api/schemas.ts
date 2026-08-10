@@ -136,7 +136,25 @@ export const WhatsAppLogoutResponseSchema = z.object({
 export type WhatsAppLogoutResponse = z.infer<typeof WhatsAppLogoutResponseSchema>;
 
 // ── Knowledge base ───────────────────────────────────────────────────────────
-export const KbStatusSchema = z.enum(["pending", "processing", "completed", "partial", "failed"]);
+/**
+ * Document lifecycle. The template and castanha stamp an accepted upload "pending";
+ * curupira's fork stamps it "queued" before its Redis-stream worker picks it up (its
+ * list endpoint's valid_statuses is
+ * ["queued","pending","processing","completed","partial","failed"]).
+ *
+ * Both mean the same thing — accepted, not started — and the UI renders them identically.
+ * Accepting both mirrors the union of the deployed contracts rather than loosening the
+ * schema: without "queued", a single curupira upload makes GET /knowledge-base/documents
+ * fail validation, and the resulting BotContractError blanks the whole Knowledge page.
+ */
+export const KbStatusSchema = z.enum([
+  "queued",
+  "pending",
+  "processing",
+  "completed",
+  "partial",
+  "failed",
+]);
 export type KbStatus = z.infer<typeof KbStatusSchema>;
 
 export const KbDocumentSchema = z.object({
@@ -168,6 +186,36 @@ export const KbUploadResponseSchema = z.object({
   message: z.string(),
 });
 export type KbUploadResponse = z.infer<typeof KbUploadResponseSchema>;
+
+/**
+ * POST /knowledge-base/upload/batch — repeated `files` parts in ONE multipart body
+ * (FastAPI `files: list[UploadFile] = File(...)`).
+ *
+ * This endpoint answers HTTP 200 even when every single file was rejected: the per-file
+ * outcome lives in `results`, so callers must read `rejected`/`results` and must never
+ * infer success from the status code.
+ *
+ * `document_id`/`message`/`error` are `str | None` on the bot and FastAPI emits them as
+ * explicit nulls, so they are nullable; they are ALSO optional because bots are deployed
+ * independently and a fork could set response_model_exclude_none.
+ */
+export const KbBatchFileResultSchema = z.object({
+  filename: z.string(),
+  status: z.enum(["accepted", "rejected"]),
+  document_id: z.string().nullable().optional(),
+  message: z.string().nullable().optional(),
+  error: z.string().nullable().optional(),
+});
+export type KbBatchFileResult = z.infer<typeof KbBatchFileResultSchema>;
+
+export const KbBatchUploadResponseSchema = z.object({
+  total_files: z.number(),
+  accepted: z.number(),
+  rejected: z.number(),
+  results: z.array(KbBatchFileResultSchema),
+  message: z.string(),
+});
+export type KbBatchUploadResponse = z.infer<typeof KbBatchUploadResponseSchema>;
 
 export const KbDeleteResponseSchema = z.object({
   success: z.boolean(),

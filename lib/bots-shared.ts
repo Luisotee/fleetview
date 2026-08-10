@@ -56,3 +56,85 @@ export type PromptVersion = {
  * body, not the file), so don't raise this to match it.
  */
 export const KB_MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024;
+
+/**
+ * Max files a user may stage in one submission. The bot processes accepted documents
+ * strictly sequentially, so a bigger batch just makes the wait longer; 20 keeps the
+ * staged list readable and the queue honest.
+ */
+export const KB_MAX_BATCH_FILES = 20;
+
+/**
+ * Byte budget for the FILES carried by a single Server Action call. next.config.ts caps
+ * a Server Action body at 55MB; the multipart envelope (a boundary plus
+ * Content-Disposition/Content-Type headers per part, the botId arg, React's action
+ * metadata) adds to the raw file bytes, so the budget sits below the cap. 45MB leaves
+ * ~10MB of headroom so a full group never 413s.
+ *
+ * A single legal file LARGER than this (>45MB, <= KB_MAX_FILE_SIZE_BYTES) is still
+ * allowed: packKbUploadGroups sends it alone, and 50MB + one envelope still fits.
+ */
+export const KB_UPLOAD_BUDGET_BYTES = 45 * 1024 * 1024;
+
+/**
+ * Max Server Action calls one submission may fan out into. The bot's batch route is
+ * rate-limited to 5/minute keyed by CLIENT IP on the ai-boilerplate template and on
+ * castanha (the `rate_limit_expensive` bucket — NOT additive with the 30/min global),
+ * and FleetView presents ONE IP for the whole team. 4 leaves a request of slack for a
+ * second operator uploading at the same time before anyone eats a 429.
+ */
+export const KB_MAX_UPLOAD_REQUESTS = 4;
+
+/** Advisory ceiling for one submission (4 x 45MB), used only in hint/error copy. */
+export const KB_MAX_SELECTION_BYTES = KB_UPLOAD_BUDGET_BYTES * KB_MAX_UPLOAD_REQUESTS;
+
+/**
+ * Stable identity for a staged file: de-duplicates repeated picks of the same file and
+ * doubles as the React key and the result-attribution token round-tripped through the
+ * Server Action.
+ *
+ * The two numeric fields come FIRST so the format is unambiguous: they are pure digits,
+ * so the first two colons are always the real delimiters no matter what the filename
+ * contains. (Name-first would let a filename containing the separator collide.)
+ */
+export function kbFileKey(file: { name: string; size: number; lastModified: number }): string {
+  return `${file.size}:${file.lastModified}:${file.name}`;
+}
+
+/**
+ * Split a staged selection into groups that each fit inside one Server Action body.
+ *
+ * First-fit DECREASING: the list is packed biggest-first because group count is exactly
+ * what the bot's 5/min rate limit constrains, and an in-order pass wastes requests
+ * ([30,20,30,20]MB needs 4 groups in order, 3 when sorted). The queue is still RENDERED
+ * in the user's order — only the send order changes.
+ *
+ * The `group.length > 0` guard is what lets an over-budget-but-legal file (>45MB, <=50MB)
+ * through: it is always appended to an empty group, and the next file then starts a fresh
+ * one, so it ends up alone.
+ *
+ * Generic over a size accessor so this module stays free of DOM types and callers can pack
+ * their own row objects rather than bare Files.
+ */
+export function packKbUploadGroups<T>(
+  items: readonly T[],
+  sizeOf: (item: T) => number,
+  budgetBytes: number = KB_UPLOAD_BUDGET_BYTES,
+): T[][] {
+  const sorted = [...items].sort((a, b) => sizeOf(b) - sizeOf(a));
+  const groups: T[][] = [];
+  let group: T[] = [];
+  let bytes = 0;
+  for (const item of sorted) {
+    const size = sizeOf(item);
+    if (group.length > 0 && bytes + size > budgetBytes) {
+      groups.push(group);
+      group = [];
+      bytes = 0;
+    }
+    group.push(item);
+    bytes += size;
+  }
+  if (group.length > 0) groups.push(group);
+  return groups;
+}

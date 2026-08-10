@@ -13,8 +13,16 @@ export {
   putPrompt,
   toFailure,
   uploadKb,
+  uploadKbBatch,
 } from "@/lib/bot-api";
-export type { Prompt, SettingValue, SettingsResponse } from "@/lib/bot-api";
+export type {
+  BotConnection,
+  KbBatchFileResult,
+  KbBatchUploadResponse,
+  Prompt,
+  SettingValue,
+  SettingsResponse,
+} from "@/lib/bot-api";
 
 /** Resolve a bot connection (with decrypted key) or throw a friendly error. */
 export async function getBotConnectionOr404(botId: string): Promise<BotConnection> {

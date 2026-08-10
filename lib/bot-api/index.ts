@@ -5,6 +5,7 @@ import { cache } from "react";
 import { type BotConnection, botFetch, botFetchJson } from "./client";
 import {
   HealthRawSchema,
+  KbBatchUploadResponseSchema,
   KbDeleteResponseSchema,
   KbListResponseSchema,
   KbUploadResponseSchema,
@@ -16,6 +17,7 @@ import {
   WhatsAppLogoutResponseSchema,
   WhatsAppStatusSchema,
   type HealthRaw,
+  type KbBatchUploadResponse,
   type KbDeleteResponse,
   type KbListResponse,
   type KbUploadResponse,
@@ -191,15 +193,52 @@ export function getKbDocuments(
   });
 }
 
+/**
+ * The bot validates uploads with a CASE-SENSITIVE `filename.endswith(".pdf")`, so
+ * `Report.PDF` comes back "Only PDF files are supported" despite being a perfectly good
+ * PDF. FleetView's own guards are case-insensitive, so such a file sails past us and is
+ * rejected at the bot. Normalise just the extension in the multipart part name; the stem
+ * the operator sees is untouched.
+ */
+function pdfPartName(name: string): string {
+  return name.replace(/\.pdf$/i, ".pdf");
+}
+
 export function uploadKb(conn: BotConnection, file: File): Promise<KbUploadResponse> {
   const form = new FormData();
-  form.append("file", file, file.name);
+  form.append("file", file, pdfPartName(file.name));
   return botFetchJson(
     conn,
     "/knowledge-base/upload",
     KbUploadResponseSchema,
     { method: "POST", body: form },
     { timeoutMs: 60_000 },
+  );
+}
+
+/**
+ * Batch upload: every file goes out as a repeated `files` part in one multipart body.
+ * Answers 200 with per-file outcomes even when everything was rejected, so the caller
+ * must inspect `results` rather than relying on the status code.
+ *
+ * The timeout scales with the payload — the bot streams each file to disk in 8KB chunks
+ * before it replies, so a full 45MB group needs materially longer than the flat 60s the
+ * single-file call uses. 45s base + 1.5s/MB, capped at 180s.
+ */
+export function uploadKbBatch(
+  conn: BotConnection,
+  files: File[],
+): Promise<KbBatchUploadResponse> {
+  const form = new FormData();
+  for (const file of files) form.append("files", file, pdfPartName(file.name));
+  const totalMb = files.reduce((sum, f) => sum + f.size, 0) / (1024 * 1024);
+  const timeoutMs = Math.min(180_000, 45_000 + Math.round(totalMb * 1_500));
+  return botFetchJson(
+    conn,
+    "/knowledge-base/upload/batch",
+    KbBatchUploadResponseSchema,
+    { method: "POST", body: form },
+    { timeoutMs },
   );
 }
 
