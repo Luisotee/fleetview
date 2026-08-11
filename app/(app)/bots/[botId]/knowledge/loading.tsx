@@ -17,7 +17,9 @@ export default function Loading() {
       {/* Desktop: KPIs */}
       <SkeletonKpiRow count={3} />
 
-      {/* Dropzone */}
+      {/* Dropzone. No staged-queue placeholder on purpose: the queue is client-only
+          state and is always empty on a fresh navigation, so a skeleton for it would
+          introduce layout shift rather than prevent it. */}
       <div className="card" style={{ borderStyle: "dashed" }}>
         <div className="flex items-center justify-between gap-4 p-4 md:gap-5 md:p-5">
           <div className="flex items-center gap-3 md:gap-4">
@@ -25,9 +27,10 @@ export default function Loading() {
             <div className="space-y-1.5">
               <Skeleton width={120} height={14} />
               <Skeleton width={260} height={12} />
+              <Skeleton width={200} height={11} />
             </div>
           </div>
-          <Skeleton width={108} height={32} rounded="md" />
+          <Skeleton width={124} height={32} rounded="md" />
         </div>
       </div>
 
