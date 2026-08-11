@@ -11,6 +11,13 @@ export const dynamic = "force-dynamic";
  * Server-side QR proxy. Polled by the Connection tab. The raw pairing payload is
  * NEVER returned to the browser, logged, or placed in a URL — we render it into an
  * SVG image here and return only that. Other states pass through their status.
+ *
+ * Authorization is session-only by design, and that is the complete boundary: FleetView is a
+ * single-org control plane whose whole point is a shared fleet view. `bots` has no owner
+ * column (`createdBy` is an audit field, not an ACL), listBots/getBot are unscoped, and the
+ * Connection tab already lets any signed-in member pair any bot. This route mirrors
+ * app/(app)/bots/[botId]/connection/ and exposes nothing that page doesn't — so there is no
+ * per-user ownership check to add here, only the authentication one below.
  */
 export async function GET(_req: Request, { params }: { params: Promise<{ botId: string }> }) {
   // Load-bearing: app/api/* sits outside the (app) layout's session gate and there is no
