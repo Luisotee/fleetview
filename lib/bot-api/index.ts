@@ -223,7 +223,13 @@ export function uploadKb(conn: BotConnection, file: File): Promise<KbUploadRespo
  *
  * The timeout scales with the payload — the bot streams each file to disk in 8KB chunks
  * before it replies, so a full 45MB group needs materially longer than the flat 60s the
- * single-file call uses. 45s base + 1.5s/MB, capped at 180s.
+ * single-file call uses. 45s base + 1.5s/MB; a full group lands at ~112s and the largest
+ * legal group (one 50MB file) at 120s, so the 180s ceiling is a guard against a future
+ * budget change rather than a limit that binds today.
+ *
+ * A timeout here is INDETERMINATE, not a failure: the abort only unwinds our side, and if
+ * the body already reached the bot it may have committed every file. Callers must not
+ * blindly re-send — see BotUnreachableError.timedOut.
  */
 export function uploadKbBatch(
   conn: BotConnection,

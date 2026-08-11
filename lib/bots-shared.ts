@@ -109,9 +109,15 @@ export function kbFileKey(file: { name: string; size: number; lastModified: numb
  * ([30,20,30,20]MB needs 4 groups in order, 3 when sorted). The queue is still RENDERED
  * in the user's order — only the send order changes.
  *
- * The `group.length > 0` guard is what lets an over-budget-but-legal file (>45MB, <=50MB)
- * through: it is always appended to an empty group, and the next file then starts a fresh
- * one, so it ends up alone.
+ * Every already-open group is reconsidered for each item — that is what makes this first-fit
+ * rather than next-fit. Only testing the current group would close groups prematurely and
+ * cost real requests: [30,30,16,16,16,16,14,14]MB packs into 4 here but 5 under next-fit,
+ * which would trip KB_MAX_UPLOAD_REQUESTS and block a legal 152MB upload outright.
+ *
+ * An over-budget-but-legal file (>45MB, <=50MB) is handled by the same rule with no special
+ * case: no open group can fit it so it opens its own, and because that group is already over
+ * budget nothing later fits into it either — it ends up alone, and 50MB plus one multipart
+ * envelope still clears the 55MB body cap.
  *
  * Generic over a size accessor so this module stays free of DOM types and callers can pack
  * their own row objects rather than bare Files.
@@ -122,19 +128,16 @@ export function packKbUploadGroups<T>(
   budgetBytes: number = KB_UPLOAD_BUDGET_BYTES,
 ): T[][] {
   const sorted = [...items].sort((a, b) => sizeOf(b) - sizeOf(a));
-  const groups: T[][] = [];
-  let group: T[] = [];
-  let bytes = 0;
+  const groups: { items: T[]; bytes: number }[] = [];
   for (const item of sorted) {
     const size = sizeOf(item);
-    if (group.length > 0 && bytes + size > budgetBytes) {
-      groups.push(group);
-      group = [];
-      bytes = 0;
+    const fit = groups.find((g) => g.bytes + size <= budgetBytes);
+    if (fit) {
+      fit.items.push(item);
+      fit.bytes += size;
+    } else {
+      groups.push({ items: [item], bytes: size });
     }
-    group.push(item);
-    bytes += size;
   }
-  if (group.length > 0) groups.push(group);
-  return groups;
+  return groups.map((g) => g.items);
 }

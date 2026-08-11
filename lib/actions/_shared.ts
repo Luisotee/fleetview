@@ -16,6 +16,7 @@ export {
   uploadKbBatch,
 } from "@/lib/bot-api";
 export type {
+  BotApiFailure,
   BotConnection,
   KbBatchFileResult,
   KbBatchUploadResponse,

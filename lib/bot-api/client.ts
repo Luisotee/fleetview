@@ -27,9 +27,20 @@ export class BotApiError extends Error {
   }
 }
 
-/** The bot was unreachable (network error, timeout, DNS, etc.). */
+/**
+ * The bot was unreachable (network error, timeout, DNS, etc.).
+ *
+ * `timedOut` separates "we gave up waiting" from "the connection never landed", because the
+ * two have opposite retry semantics for writes. A refused connection means the request never
+ * reached the bot and is safe to re-send; an abort after the body was transmitted leaves the
+ * outcome genuinely unknown — the bot may have committed everything — so a blind retry can
+ * duplicate work on deployments without content de-duplication.
+ */
 export class BotUnreachableError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    readonly timedOut = false,
+  ) {
     super(message);
     this.name = "BotUnreachableError";
   }
@@ -112,7 +123,7 @@ export async function botFetch(
     return res;
   } catch (err) {
     if (err instanceof Error && err.name === "AbortError") {
-      throw new BotUnreachableError(`Request to ${path} timed out after ${timeoutMs}ms`);
+      throw new BotUnreachableError(`Request to ${path} timed out after ${timeoutMs}ms`, true);
     }
     throw new BotUnreachableError(
       err instanceof Error ? err.message : `Request to ${path} failed`,
@@ -152,6 +163,8 @@ export type BotApiFailure = {
   kind: "http" | "unreachable" | "contract";
   status?: number;
   message: string;
+  /** Only meaningful when kind is "unreachable" — see BotUnreachableError. */
+  timedOut?: boolean;
 };
 
 export function toFailure(err: unknown): BotApiFailure {
@@ -159,7 +172,7 @@ export function toFailure(err: unknown): BotApiFailure {
     return { kind: "http", status: err.status, message: err.detail };
   }
   if (err instanceof BotUnreachableError) {
-    return { kind: "unreachable", message: err.message };
+    return { kind: "unreachable", message: err.message, timedOut: err.timedOut };
   }
   if (err instanceof BotContractError) {
     return { kind: "contract", message: err.message };

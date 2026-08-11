@@ -205,7 +205,6 @@
     "kpiStorage": "Armazenamento",
     "kpiStorageSub": "PDFs brutos",
     "uploadTitle": "Enviar PDFs",
-    "uploading": "Enviando…",
     "uploadHint": "Solte os PDFs aqui ou clique para procurar. Analisados e indexados de forma assíncrona.",
     "documents": "Documentos",
     "emptyDocs": "Nenhum documento ainda. Envie um PDF para construir a base de conhecimento.",
@@ -242,6 +241,7 @@
     "queueUploading": "Enviando",
     "queueAccepted": "Aceito",
     "queueRejected": "Rejeitado",
+    "queueUnknown": "Desconhecido",
     "emptyFile": "O arquivo está vazio",
     "duplicateSkipped": "{count, plural, one {# duplicado ignorado} other {# duplicados ignorados}}",
     "tooManyFiles": "No máximo {max} arquivos por envio. {count, plural, one {# arquivo foi ignorado} other {# arquivos foram ignorados}}.",
@@ -251,7 +251,7 @@
     "uploadInterrupted": "Envio interrompido. Alguns arquivos podem já ter sido recebidos — confira a lista abaixo antes de tentar novamente.",
     "batchAcceptedToast": "{count, plural, one {# arquivo na fila para processamento} other {# arquivos na fila para processamento}}",
     "batchAllRejectedToast": "{count, plural, one {# arquivo foi rejeitado} other {# arquivos foram rejeitados}}",
-    "batchMixedToast": "{accepted} aceitos · {rejected} rejeitados"
+    "batchMixedToast": "{accepted, plural, one {# aceito} other {# aceitos}} · {rejected, plural, one {# rejeitado} other {# rejeitados}}"
   },
   "Prompt": {
     "loadError": "Não foi possível carregar o prompt do sistema",

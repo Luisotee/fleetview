@@ -205,8 +205,7 @@
     "kpiStorage": "Speicher",
     "kpiStorageSub": "Roh-PDFs",
     "uploadTitle": "PDFs hochladen",
-    "uploading": "Hochladen…",
-    "uploadHint": "PDFs hierher ziehen oder klicken, um sie auszuwählen. Wird asynchron geparst und indexiert.",
+    "uploadHint": "PDFs hierher ziehen oder klicken, um sie auszuwählen. Werden asynchron geparst und indexiert.",
     "documents": "Dokumente",
     "emptyDocs": "Noch keine Dokumente. Lade ein PDF hoch, um die Wissensdatenbank aufzubauen.",
     "colFile": "Datei",
@@ -242,6 +241,7 @@
     "queueUploading": "Hochladen",
     "queueAccepted": "Akzeptiert",
     "queueRejected": "Abgelehnt",
+    "queueUnknown": "Unbekannt",
     "emptyFile": "Datei ist leer",
     "duplicateSkipped": "{count, plural, one {# Duplikat übersprungen} other {# Duplikate übersprungen}}",
     "tooManyFiles": "Maximal {max} Dateien pro Upload. {count, plural, one {# Datei wurde übersprungen} other {# Dateien wurden übersprungen}}.",
@@ -251,7 +251,7 @@
     "uploadInterrupted": "Upload unterbrochen. Einige Dateien wurden möglicherweise bereits empfangen — prüfe die Liste unten, bevor du es erneut versuchst.",
     "batchAcceptedToast": "{count, plural, one {# Datei zur Verarbeitung eingereiht} other {# Dateien zur Verarbeitung eingereiht}}",
     "batchAllRejectedToast": "{count, plural, one {# Datei wurde abgelehnt} other {# Dateien wurden abgelehnt}}",
-    "batchMixedToast": "{accepted} akzeptiert · {rejected} abgelehnt"
+    "batchMixedToast": "{accepted, plural, one {# akzeptiert} other {# akzeptiert}} · {rejected, plural, one {# abgelehnt} other {# abgelehnt}}"
   },
   "Prompt": {
     "loadError": "Der System-Prompt konnte nicht geladen werden",

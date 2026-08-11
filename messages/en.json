@@ -205,7 +205,6 @@
     "kpiStorage": "Storage",
     "kpiStorageSub": "raw PDFs",
     "uploadTitle": "Upload PDFs",
-    "uploading": "Uploading…",
     "uploadHint": "Drop PDFs here, or click to browse. Parsed and indexed asynchronously.",
     "documents": "Documents",
     "emptyDocs": "No documents yet. Upload a PDF to build the knowledge base.",
@@ -242,6 +241,7 @@
     "queueUploading": "Uploading",
     "queueAccepted": "Accepted",
     "queueRejected": "Rejected",
+    "queueUnknown": "Unknown",
     "emptyFile": "File is empty",
     "duplicateSkipped": "{count, plural, one {# duplicate skipped} other {# duplicates skipped}}",
     "tooManyFiles": "At most {max} files per upload. {count, plural, one {# file was skipped} other {# files were skipped}}.",
@@ -251,7 +251,7 @@
     "uploadInterrupted": "Upload interrupted. Some files may already have been received — check the list below before retrying.",
     "batchAcceptedToast": "{count, plural, one {# file queued for processing} other {# files queued for processing}}",
     "batchAllRejectedToast": "{count, plural, one {# file was rejected} other {# files were rejected}}",
-    "batchMixedToast": "{accepted} accepted · {rejected} rejected"
+    "batchMixedToast": "{accepted, plural, one {# accepted} other {# accepted}} · {rejected, plural, one {# rejected} other {# rejected}}"
   },
   "Prompt": {
     "loadError": "Couldn't load the system prompt",

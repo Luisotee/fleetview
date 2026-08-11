@@ -205,7 +205,6 @@
     "kpiStorage": "Almacenamiento",
     "kpiStorageSub": "PDFs sin procesar",
     "uploadTitle": "Subir PDFs",
-    "uploading": "Subiendo…",
     "uploadHint": "Suelta los PDFs aquí, o haz clic para explorar. Se analizan e indexan de forma asíncrona.",
     "documents": "Documentos",
     "emptyDocs": "Aún no hay documentos. Sube un PDF para construir la base de conocimiento.",
@@ -242,6 +241,7 @@
     "queueUploading": "Subiendo",
     "queueAccepted": "Aceptado",
     "queueRejected": "Rechazado",
+    "queueUnknown": "Desconocido",
     "emptyFile": "El archivo está vacío",
     "duplicateSkipped": "{count, plural, one {# duplicado omitido} other {# duplicados omitidos}}",
     "tooManyFiles": "Máximo {max} archivos por subida. {count, plural, one {# archivo fue omitido} other {# archivos fueron omitidos}}.",
@@ -251,7 +251,7 @@
     "uploadInterrupted": "Subida interrumpida. Es posible que algunos archivos ya se hayan recibido — revisa la lista de abajo antes de reintentar.",
     "batchAcceptedToast": "{count, plural, one {# archivo en cola para procesar} other {# archivos en cola para procesar}}",
     "batchAllRejectedToast": "{count, plural, one {# archivo fue rechazado} other {# archivos fueron rechazados}}",
-    "batchMixedToast": "{accepted} aceptados · {rejected} rechazados"
+    "batchMixedToast": "{accepted, plural, one {# aceptado} other {# aceptados}} · {rejected, plural, one {# rechazado} other {# rechazados}}"
   },
   "Prompt": {
     "loadError": "No se pudo cargar el prompt del sistema",

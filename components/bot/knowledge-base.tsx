@@ -30,7 +30,12 @@ const KB_POLL_MAX_TICKS = 50;
 
 const MAX_FILE_MB = KB_MAX_FILE_SIZE_BYTES / (1024 * 1024);
 
-type QueueStatus = "queued" | "uploading" | "accepted" | "rejected";
+/**
+ * "unknown" is the outcome of a request we stopped waiting on. The files may well have been
+ * ingested, so the row is deliberately NOT re-queued — on bots without content de-duplication
+ * a blind retry creates duplicate documents. The operator checks the table below and decides.
+ */
+type QueueStatus = "queued" | "uploading" | "accepted" | "rejected" | "unknown";
 
 type QueuedFile = {
   /** kbFileKey(file) — React key, de-dup token, and result-attribution token. */
@@ -86,6 +91,7 @@ function QueueStatusChip({ status }: { status: QueueStatus }) {
   const t = useTranslations("Knowledge");
   if (status === "accepted") return <StatusBadge status="healthy" label={t("queueAccepted")} compact />;
   if (status === "rejected") return <StatusBadge status="down" label={t("queueRejected")} compact />;
+  if (status === "unknown") return <StatusBadge status="degraded" label={t("queueUnknown")} compact />;
   if (status === "uploading") {
     return (
       <span
@@ -134,6 +140,29 @@ export function KnowledgeBase({
   const [docs, setDocs] = useState<KbDocument[]>(initial);
   const [docTotal, setDocTotal] = useState(total);
 
+  /**
+   * Retire staged rows whose real document row has landed in the table below. Pruning the
+   * queue itself, rather than filtering at render time, matters twice over: it releases the
+   * retained File objects, and it keeps the KB_MAX_BATCH_FILES accounting honest — rows that
+   * were merely hidden still counted, which silently exhausted the cap and dead-ended the tab
+   * after 20 uploads.
+   *
+   * The `!r.documentId` arm covers a row the bot accepted without returning an id, which the
+   * schema permits and which could otherwise never reconcile away.
+   *
+   * Called from the two places that set `docs` rather than from an effect keyed on `docs`:
+   * setState inside an effect body is what triggers the cascading renders React warns about.
+   */
+  const reconcileQueue = useCallback((documents: KbDocument[]) => {
+    const ids = new Set(documents.map((d) => d.id));
+    setQueue((cur) => {
+      const next = cur.filter(
+        (r) => !(r.status === "accepted" && (!r.documentId || ids.has(r.documentId))),
+      );
+      return next.length === cur.length ? cur : next; // identity when unchanged
+    });
+  }, []);
+
   // Re-seed whenever a navigation or router.refresh() delivers fresh props. Adjusting
   // state during render is React's recommended alternative to a prop-sync effect — the
   // same pattern components/fleet/bot-form-modal.tsx uses to reset on reopen.
@@ -142,6 +171,7 @@ export function KnowledgeBase({
     setSeeded(initial);
     setDocs(initial);
     setDocTotal(total);
+    reconcileQueue(initial);
   }
 
   const counts = docs.reduce<Record<string, number>>((a, d) => {
@@ -161,10 +191,11 @@ export function KnowledgeBase({
       const data = (await res.json()) as { documents: KbDocument[]; total: number };
       setDocs(data.documents);
       setDocTotal(data.total);
+      reconcileQueue(data.documents);
     } catch {
       // Transport blip: keep what we have and try again next tick.
     }
-  }, [botId]);
+  }, [botId, reconcileQueue]);
 
   const ingesting = docs.some(
     (d) => d.status === "queued" || d.status === "pending" || d.status === "processing",
@@ -174,15 +205,30 @@ export function KnowledgeBase({
     if (!ingesting) return;
     let ticks = 0;
     const id = setInterval(() => {
+      // Hidden check BEFORE the counter: a backgrounded tab must not spend its budget on
+      // ticks that make no request, or it would exhaust the cap having polled zero times.
+      if (document.hidden) return;
       if (++ticks > KB_POLL_MAX_TICKS) {
         clearInterval(id);
         return;
       }
-      if (document.hidden) return;
       void refreshDocs();
     }, KB_POLL_MS);
-    return () => clearInterval(id);
+
+    // Returning to the tab re-arms the budget and refreshes at once, so a long spell in the
+    // background can never leave the table frozen on stale "Processing" badges.
+    const onVisible = () => {
+      if (document.hidden) return;
+      ticks = 0;
+      void refreshDocs();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [ingesting, refreshDocs]);
+
 
   // Dropping a file anywhere OUTSIDE the dropzone makes the browser navigate to it,
   // which would destroy the staged queue. Swallow those drops globally.
@@ -226,8 +272,12 @@ export function KnowledgeBase({
       rows.push(buildRow(file));
     }
 
-    // Rejected rows don't consume the cap — the cap is about upload volume.
-    const room = KB_MAX_BATCH_FILES - queue.filter((r) => r.status !== "rejected").length;
+    // The cap is about upload volume, so only rows that will actually be sent count toward
+    // it. Finished rows (accepted / rejected / unknown) are history and must not squeeze out
+    // new work — counting them is what used to dead-end the tab after 20 files.
+    const room =
+      KB_MAX_BATCH_FILES -
+      queue.filter((r) => r.status === "queued" || r.status === "uploading").length;
     const admitted = rows.slice(0, Math.max(0, room));
     const skipped = rows.length - admitted.length;
 
@@ -272,31 +322,59 @@ export function KnowledgeBase({
         try {
           const res = await uploadKbBatchAction(botId, form);
           if (!res.ok) {
-            // Put the group back so nothing is lost, and stop: continuing would burn
-            // more of the bot's 5/min budget for the same outcome.
-            setQueue((rows) => rows.map((r) => (keys.has(r.key) ? { ...r, status: "queued" } : r)));
+            // Branch on what the server says actually happened. Re-queueing everything
+            // unconditionally would loop forever on a terminal failure, and would re-send a
+            // group whose fate is unknown — duplicating documents on bots that don't dedup.
+            const settled: QueueStatus =
+              res.disposition === "retry"
+                ? "queued"
+                : res.disposition === "unknown"
+                  ? "unknown"
+                  : "rejected";
+            setQueue((rows) =>
+              rows.map((r) =>
+                keys.has(r.key)
+                  ? { ...r, status: settled, error: settled === "queued" ? null : res.error }
+                  : r,
+              ),
+            );
             toast.error(res.error);
-            break;
+            break; // whatever the cause, the next group would meet it too
           }
-          accepted += res.accepted;
-          rejected += res.rejected;
           const byKey = new Map(res.outcomes.map((o) => [o.key, o]));
+          // Count from the per-file outcomes, not the wire counters, so the summary toast can
+          // never disagree with the rows on screen.
+          for (const o of res.outcomes) {
+            if (o.status === "accepted") accepted += 1;
+            else if (o.status === "rejected") rejected += 1;
+          }
           setQueue((rows) =>
             rows.map((r) => {
               const o = byKey.get(r.key);
               if (!o) return r;
-              return o.status === "accepted"
-                ? { ...r, status: "accepted", error: null, documentId: o.documentId }
-                : { ...r, status: "rejected", error: o.error ?? t("uploadFailed") };
+              if (o.status === "accepted") {
+                return { ...r, status: "accepted", error: null, documentId: o.documentId };
+              }
+              // "unsent" never reached the bot — safe to leave staged for the next attempt.
+              if (o.status === "unsent") return { ...r, status: "queued", error: null };
+              return { ...r, status: "rejected", error: o.error ?? t("uploadFailed") };
             }),
           );
+          if (res.outcomes.some((o) => o.status === "unsent")) break;
         } catch (err) {
-          // THROWN, not returned: the Server Action request itself failed — most likely
-          // Next rejected the body against serverActions.bodySizeLimit, or the connection
-          // dropped mid-upload. Without this catch the whole transition callback unwinds
-          // and these rows stay stuck on "uploading" forever.
+          // THROWN, not returned: the Server Action request itself failed — most likely Next
+          // rejected the body against serverActions.bodySizeLimit, or the connection dropped
+          // mid-upload. Without this catch the whole transition callback unwinds and these
+          // rows stay stuck on "uploading" forever.
+          //
+          // Settled as "unknown" rather than re-queued: a dropped connection is indeterminate
+          // from here, and silently re-sending is how duplicates get created.
           console.error("KB batch upload failed", err);
-          setQueue((rows) => rows.map((r) => (keys.has(r.key) ? { ...r, status: "queued" } : r)));
+          setQueue((rows) =>
+            rows.map((r) =>
+              keys.has(r.key) ? { ...r, status: "unknown", error: t("uploadInterrupted") } : r,
+            ),
+          );
           toast.error(t("uploadInterrupted"));
           break;
         }
@@ -325,15 +403,9 @@ export function KnowledgeBase({
     });
   };
 
-  // An accepted row stops being noise the instant its real document row lands in the
-  // table below. Derived, not synced: no effect, no render-phase setState, and it works
-  // for both the post-upload refresh and the poll. The bot orders the list upload_date
-  // DESC at limit 100, so a freshly accepted document is always on the first page.
-  const docIds = new Set(docs.map((d) => d.id));
-  const visibleQueue = queue.filter(
-    (r) => !(r.status === "accepted" && r.documentId && docIds.has(r.documentId)),
-  );
-  const hasFinished = visibleQueue.some((r) => r.status === "accepted" || r.status === "rejected");
+  // `queue` is the single source of truth — accepted rows are pruned from it outright by the
+  // reconciliation effect above, so there is nothing left to filter at render time.
+  const hasFinished = queue.some((r) => r.status !== "queued" && r.status !== "uploading");
   const dragging = dragDepth > 0;
 
   return (
@@ -383,8 +455,10 @@ export function KnowledgeBase({
           setDragDepth((d) => d + 1);
         }}
         onDragOver={(e) => {
+          // preventDefault() is what makes the drop event fire at all — an uncancelled
+          // dragover resets the drag operation to "none" and the browser rejects the drop.
           e.preventDefault();
-          e.dataTransfer.dropEffect = "copy"; // omit and no drop event fires at all
+          e.dataTransfer.dropEffect = "copy"; // cursor feedback only
         }}
         onDragLeave={(e) => {
           e.preventDefault();
@@ -428,13 +502,13 @@ export function KnowledgeBase({
       </button>
 
       {/* Staged queue */}
-      {visibleQueue.length > 0 && (
+      {queue.length > 0 && (
         <div className="card mt-4 overflow-hidden">
           <div className="hairline-b flex items-center justify-between gap-3 px-5 py-3">
             <div className="flex items-center gap-3">
               <h3 className="text-[13.5px] font-semibold tracking-tight">{t("stagedTitle")}</h3>
               <span className="font-mono text-[11.5px] text-[var(--fg-3)]">
-                {f.number(visibleQueue.length)}
+                {f.number(queue.length)}
               </span>
             </div>
             <div className="flex items-center gap-2">
@@ -451,7 +525,7 @@ export function KnowledgeBase({
 
           {/* Capped so the Upload action never scrolls out of reach at 20 rows. */}
           <div className="scroll max-h-[380px] overflow-y-auto">
-            {visibleQueue.map((row) => (
+            {queue.map((row) => (
               <div key={row.key} className="hairline-b flex items-start gap-2.5 px-4 py-2.5 last:border-b-0">
                 <div
                   className="shrink-0 rounded-md p-2"
@@ -538,6 +612,11 @@ export function KnowledgeBase({
             <h3 className="text-[13.5px] font-semibold tracking-tight">{t("documents")}</h3>
             <span className="font-mono text-[11.5px] text-[var(--fg-3)]">{f.number(docTotal)}</span>
           </div>
+          {/* Always-available recovery: the poll stops after KB_POLL_MAX_TICKS and skips
+              ticks on a 401, so there must be a way to refresh that doesn't need a reload. */}
+          <Button variant="ghost" size="xs" icon="refresh" onClick={() => void refreshDocs()}>
+            {common("refresh")}
+          </Button>
         </div>
         {/* Phones: document cards (the table overflows on small screens). */}
         <div className="md:hidden">

@@ -205,7 +205,6 @@
     "kpiStorage": "Archiviazione",
     "kpiStorageSub": "PDF grezzi",
     "uploadTitle": "Carica i PDF",
-    "uploading": "Caricamento…",
     "uploadHint": "Trascina i PDF qui o fai clic per selezionarli. Vengono analizzati e indicizzati in modo asincrono.",
     "documents": "Documenti",
     "emptyDocs": "Nessun documento ancora. Carica un PDF per costruire la base di conoscenza.",
@@ -242,6 +241,7 @@
     "queueUploading": "Caricamento",
     "queueAccepted": "Accettato",
     "queueRejected": "Rifiutato",
+    "queueUnknown": "Sconosciuto",
     "emptyFile": "Il file è vuoto",
     "duplicateSkipped": "{count, plural, one {# duplicato ignorato} other {# duplicati ignorati}}",
     "tooManyFiles": "Massimo {max} file per caricamento. {count, plural, one {# file è stato ignorato} other {# file sono stati ignorati}}.",
@@ -251,7 +251,7 @@
     "uploadInterrupted": "Caricamento interrotto. Alcuni file potrebbero essere già stati ricevuti — controlla l'elenco qui sotto prima di riprovare.",
     "batchAcceptedToast": "{count, plural, one {# file in coda per l'elaborazione} other {# file in coda per l'elaborazione}}",
     "batchAllRejectedToast": "{count, plural, one {# file è stato rifiutato} other {# file sono stati rifiutati}}",
-    "batchMixedToast": "{accepted} accettati · {rejected} rifiutati"
+    "batchMixedToast": "{accepted, plural, one {# accettato} other {# accettati}} · {rejected, plural, one {# rifiutato} other {# rifiutati}}"
   },
   "Prompt": {
     "loadError": "Impossibile caricare il prompt di sistema",

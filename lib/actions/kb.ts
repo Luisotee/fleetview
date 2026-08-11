@@ -9,13 +9,14 @@ import {
   toFailure,
   uploadKb,
   uploadKbBatch,
+  type BotApiFailure,
   type BotConnection,
   type KbBatchFileResult,
   type KbBatchUploadResponse,
 } from "./_shared";
 import { getCurrentUser } from "@/lib/current-user";
 import { KB_MAX_BATCH_FILES, KB_MAX_FILE_SIZE_BYTES } from "@/lib/bots-shared";
-import { writeAudit } from "@/lib/registry";
+import { getBotConnection, writeAudit } from "@/lib/registry";
 
 export type KbResult = { ok: true; message: string } | { ok: false; error: string };
 
@@ -29,22 +30,38 @@ export type KbUploadOutcome = {
    */
   key: string;
   filename: string;
-  status: "accepted" | "rejected";
+  /** "unsent" = never reached the bot, so it is safe to re-queue verbatim. */
+  status: "accepted" | "rejected" | "unsent";
   documentId: string | null;
-  /** The bot's human-readable rejection reason; null when accepted. */
+  /** The bot's human-readable rejection reason; null when accepted or unsent. */
   error: string | null;
 };
 
+/**
+ * What the client should do with the group it just tried to send.
+ *
+ * - `retry`   — the request provably never landed (429, 5xx, refused connection). Re-queue.
+ * - `terminal`— it landed and was refused for a reason re-sending cannot fix, or we rejected
+ *               it before sending. Mark the rows failed; retrying just loops.
+ * - `unknown` — we stopped waiting. The bot may have committed everything. Do NOT re-send
+ *               blindly: the template and castanha mint a fresh uuid4 per file with no
+ *               content-hash de-duplication, so a retry really does create duplicates.
+ */
+export type KbBatchDisposition = "retry" | "terminal" | "unknown";
+
 export type KbBatchResult =
   | { ok: true; accepted: number; rejected: number; outcomes: KbUploadOutcome[] }
-  /** `retryable` = the whole group can be re-sent verbatim once the cause clears. */
-  | { ok: false; error: string; retryable: boolean };
+  | { ok: false; error: string; disposition: KbBatchDisposition };
 
 /**
  * Attribute per-file results back to the rows the client staged. The batch route appends
  * exactly one result per submitted file, in submission order, so index alignment is the
  * contract. If a fork ever returns a different count, fall back to consuming results by
  * filename in order so we degrade to "mostly right" instead of losing every row's status.
+ *
+ * The filename fallback compares case-insensitively: pdfPartName() lowercases the extension
+ * on the wire, so the bot echoes "Report.pdf" for a file we staged as "Report.PDF". An exact
+ * comparison would fail for precisely the files pdfPartName exists to rescue.
  */
 function zipOutcomes(
   keys: string[],
@@ -59,11 +76,14 @@ function zipOutcomes(
     if (aligned) {
       result = results[i];
     } else {
-      const at = pool.findIndex((r) => r.filename === name);
+      const at = pool.findIndex((r) => r.filename.toLowerCase() === name.toLowerCase());
       if (at >= 0) result = pool.splice(at, 1)[0];
     }
+    // No result means the file was never attempted (the sequential fallback halted before
+    // reaching it). That is "unsent", not "rejected" — rejected is terminal in the UI and
+    // would force the operator to re-pick a file we simply never sent.
     if (!result) {
-      return { key, filename: name, status: "rejected" as const, documentId: null, error: null };
+      return { key, filename: name, status: "unsent" as const, documentId: null, error: null };
     }
     return {
       key,
@@ -76,34 +96,26 @@ function zipOutcomes(
 }
 
 /**
- * Deployment-drift insurance for a bot that predates the batch route: send the files one
- * at a time through /knowledge-base/upload and synthesize the batch shape, so the action's
- * contract with the client never changes.
+ * Deployment-drift insurance for a bot that predates the batch route: send the files one at a
+ * time through /knowledge-base/upload and synthesize the batch shape, so the action's contract
+ * with the client never changes.
  *
- * Sequential, not Promise.all: the single-file route shares the SAME 5/min rate-limit
- * bucket, and serialising at least lets the first few land. A 429 mid-run stops the loop
- * and marks the remainder rejected rather than rethrowing — rethrowing would discard the
- * files that already succeeded, and a retry would double-upload them on bots without hash
- * de-duplication.
+ * Sequential rather than Promise.all — not for rate-limit reasons (slowapi keys per client IP
+ * AND URL path, so this route has its own budget, separate from the batch route's) but because
+ * a bot that is already failing should not be hammered, and because sequential gives ordered
+ * partial success: the operator can see exactly how far we got.
+ *
+ * Stops at the first 429 or transport fault and leaves the remainder UNSENT (absent from
+ * `results`, which zipOutcomes turns into "unsent") rather than fabricating rejections for
+ * files nobody tried. A per-file 4xx does not stop the run — one malformed PDF should not
+ * abandon the other nineteen.
  */
 async function uploadKbSequentially(
   conn: BotConnection,
   files: File[],
-  rateLimitMessage: string,
 ): Promise<KbBatchUploadResponse> {
   const results: KbBatchFileResult[] = [];
-  let halted = false;
   for (const file of files) {
-    if (halted) {
-      results.push({
-        filename: file.name,
-        status: "rejected",
-        document_id: null,
-        message: null,
-        error: rateLimitMessage,
-      });
-      continue;
-    }
     try {
       const one = await uploadKb(conn, file);
       results.push({
@@ -115,13 +127,15 @@ async function uploadKbSequentially(
       });
     } catch (err) {
       const failure = toFailure(err);
-      if (failure.kind === "http" && failure.status === 429) halted = true;
+      const fatal =
+        failure.kind === "unreachable" || (failure.kind === "http" && failure.status === 429);
+      if (fatal) break;
       results.push({
         filename: file.name,
         status: "rejected",
         document_id: null,
         message: null,
-        error: halted ? rateLimitMessage : failure.message,
+        error: failure.message,
       });
     }
   }
@@ -129,10 +143,19 @@ async function uploadKbSequentially(
   return {
     total_files: files.length,
     accepted,
-    rejected: files.length - accepted,
+    rejected: results.length - accepted,
     results,
     message: "",
   };
+}
+
+/** Map a transport/HTTP failure onto what the client should do about it. */
+function dispositionOf(failure: BotApiFailure): KbBatchDisposition {
+  if (failure.kind === "unreachable") return failure.timedOut ? "unknown" : "retry";
+  if (failure.kind === "contract") return "terminal";
+  if (failure.status === 429) return "retry";
+  if (failure.status !== undefined && failure.status >= 500) return "retry";
+  return "terminal";
 }
 
 /**
@@ -149,47 +172,64 @@ export async function uploadKbBatchAction(
 ): Promise<KbBatchResult> {
   const t = await getTranslations("Errors");
   const tk = await getTranslations("Knowledge");
+  const reject = (error: string): KbBatchResult => ({ ok: false, error, disposition: "terminal" });
 
-  if (!botId?.trim()) return { ok: false, error: t("missingBotId"), retryable: false };
+  if (!botId?.trim()) return reject(t("missingBotId"));
 
   const files = formData.getAll("files").filter((v): v is File => v instanceof File);
   const keys = formData.getAll("keys").map(String);
 
   // A Server Action is a public HTTP endpoint: re-check every rule the client enforces,
-  // never trust that the browser did the filtering.
-  if (files.length === 0 || files.length !== keys.length || files.length > KB_MAX_BATCH_FILES) {
-    return { ok: false, error: t("pdfRequired"), retryable: false };
+  // never trust that the browser did the filtering. All of these are terminal — re-sending
+  // the identical payload cannot change the answer.
+  if (files.length === 0 || files.length !== keys.length) return reject(t("pdfRequired"));
+  if (new Set(keys).size !== keys.length) return reject(t("invalidInput"));
+  if (files.length > KB_MAX_BATCH_FILES) {
+    return reject(tk("tooManyFiles", { max: KB_MAX_BATCH_FILES, count: files.length }));
   }
   for (const file of files) {
-    if (file.size === 0) return { ok: false, error: tk("emptyFile"), retryable: false };
-    if (!/\.pdf$/i.test(file.name)) return { ok: false, error: t("pdfOnly"), retryable: false };
+    if (file.size === 0) return reject(tk("emptyFile"));
+    if (!/\.pdf$/i.test(file.name)) return reject(t("pdfOnly"));
     if (file.size > KB_MAX_FILE_SIZE_BYTES) {
-      return {
-        ok: false,
-        error: tk("fileTooLarge", { max: KB_MAX_FILE_SIZE_BYTES / (1024 * 1024) }),
-        retryable: false,
-      };
+      return reject(tk("fileTooLarge", { max: KB_MAX_FILE_SIZE_BYTES / (1024 * 1024) }));
     }
   }
 
+  // Resolved before the try rather than via getBotConnectionOr404: that helper throws a plain
+  // Error, which toFailure would mislabel as a transport fault and mark retryable.
+  const conn = await getBotConnection(botId);
+  if (!conn) return reject(t("botNotFound"));
+
+  let res: KbBatchUploadResponse;
   try {
-    const conn = await getBotConnectionOr404(botId);
-
-    let res: KbBatchUploadResponse;
-    try {
-      res = await uploadKbBatch(conn, files);
-    } catch (err) {
-      const failure = toFailure(err);
-      // A deployment predating the batch route answers 404 (no such route) or 405 (path
-      // known, method mismatch behind a proxy). Anything else is a real failure and must
-      // propagate to the mapping below.
-      if (failure.kind === "http" && (failure.status === 404 || failure.status === 405)) {
-        res = await uploadKbSequentially(conn, files, tk("rateLimited"));
-      } else {
-        throw err;
-      }
+    res = await uploadKbBatch(conn, files);
+  } catch (err) {
+    const failure = toFailure(err);
+    // A deployment predating the batch route answers 404 (no such route) or 405 (path known,
+    // method mismatch behind a proxy). Anything else is a real failure.
+    if (failure.kind !== "http" || (failure.status !== 404 && failure.status !== 405)) {
+      const disposition = dispositionOf(failure);
+      // Never surface the raw transport string ("...timed out after 112500ms") — the copy
+      // has to tell the operator whether re-sending is safe.
+      if (disposition === "unknown") return { ok: false, error: tk("uploadInterrupted"), disposition };
+      if (failure.status === 429) return { ok: false, error: tk("rateLimited"), disposition };
+      // Something upstream (host proxy / CDN) capped the body before the bot saw it.
+      if (failure.status === 413) return { ok: false, error: tk("batchTooLarge"), disposition };
+      return { ok: false, error: failure.message, disposition };
     }
+    try {
+      res = await uploadKbSequentially(conn, files);
+    } catch (fallbackErr) {
+      const fallbackFailure = toFailure(fallbackErr);
+      return { ok: false, error: fallbackFailure.message, disposition: dispositionOf(fallbackFailure) };
+    }
+  }
 
+  // ── The bot has committed: files are on disk and rows are written. Nothing past this
+  // line may turn the result into ok:false. A false failure here makes the client re-queue
+  // an upload that already succeeded, and neither the template nor castanha de-duplicates,
+  // so the retry would create genuine duplicate documents and duplicate chunks. ──
+  try {
     const user = await getCurrentUser();
     // ONE audit row per group, not per file: the per-file detail lives in `files`, which
     // keeps the log readable and still gives full forensics. No key material, per the
@@ -210,36 +250,29 @@ export async function uploadKbBatchAction(
         })),
       },
     });
-
-    // Fires once per group (up to KB_MAX_UPLOAD_REQUESTS times per submission). Harmless
-    // — it only marks the path stale — and the action cannot know which group is last.
-    revalidatePath(`/bots/${botId}/knowledge`);
-
-    return {
-      ok: true,
-      accepted: res.accepted,
-      rejected: res.rejected,
-      outcomes: zipOutcomes(
-        keys,
-        files.map((f) => f.name),
-        res.results,
-      ),
-    };
   } catch (err) {
-    const failure = toFailure(err);
-    if (failure.kind === "http" && failure.status === 429) {
-      // The batch route is 5 req/min per client IP on the template and castanha, and
-      // FleetView is one IP for the whole team. Surface a wait-and-retry message rather
-      // than the raw "Rate limit exceeded: 5 per 1 minute", and flag it retryable so the
-      // client leaves the group staged.
-      return { ok: false, error: tk("rateLimited"), retryable: true };
-    }
-    if (failure.kind === "http" && failure.status === 413) {
-      // Something upstream (host proxy / CDN) capped the body before the bot saw it.
-      return { ok: false, error: tk("batchTooLarge"), retryable: false };
-    }
-    return { ok: false, error: failure.message, retryable: failure.kind === "unreachable" };
+    // Losing the audit row is bad, but reporting a committed upload as failed is worse.
+    console.error("kb.upload.batch: audit write failed after a committed upload", err);
   }
+
+  // Deliberately NO revalidatePath here. Next 16's docs are explicit that in a Server
+  // Function it "Updates the UI immediately" — it re-renders the whole tree from the root,
+  // layout included, and this action is invoked once per group. Four groups would mean four
+  // full re-renders, each doing a DB read, an AES decrypt and its own bot round-trip: the
+  // exact cost app/api/bots/[botId]/kb/route.ts exists to avoid. The client performs one
+  // router.refresh() after the entire submission instead, and the page is force-dynamic, so
+  // there is no server-side cache entry left stale by omitting it.
+
+  return {
+    ok: true,
+    accepted: res.accepted,
+    rejected: res.rejected,
+    outcomes: zipOutcomes(
+      keys,
+      files.map((f) => f.name),
+      res.results,
+    ),
+  };
 }
 
 export async function deleteKbAction(botId: string, documentId: string): Promise<KbResult> {
@@ -248,6 +281,7 @@ export async function deleteKbAction(botId: string, documentId: string): Promise
     const res = await deleteKb(conn, documentId);
     const user = await getCurrentUser();
     await writeAudit({ botId, actor: user.email, action: "kb.delete", meta: { document_id: documentId } });
+    // Single invocation, no fan-out — the immediate re-render is exactly what we want here.
     revalidatePath(`/bots/${botId}/knowledge`);
     return { ok: true, message: res.message };
   } catch (err) {

@@ -205,7 +205,6 @@
     "kpiStorage": "Stockage",
     "kpiStorageSub": "PDF bruts",
     "uploadTitle": "Téléverser des PDF",
-    "uploading": "Téléversement…",
     "uploadHint": "Déposez les PDF ici, ou cliquez pour parcourir. Analysés et indexés de manière asynchrone.",
     "documents": "Documents",
     "emptyDocs": "Aucun document pour l'instant. Téléversez un PDF pour construire la base de connaissances.",
@@ -238,10 +237,11 @@
     "clearFinished": "Effacer les terminés",
     "clearAll": "Tout effacer",
     "removeFromQueue": "Retirer de la file",
-    "queueQueued": "En attente",
+    "queueQueued": "En file d'attente",
     "queueUploading": "Envoi",
     "queueAccepted": "Accepté",
     "queueRejected": "Rejeté",
+    "queueUnknown": "Inconnu",
     "emptyFile": "Le fichier est vide",
     "duplicateSkipped": "{count, plural, one {# doublon ignoré} other {# doublons ignorés}}",
     "tooManyFiles": "Au maximum {max} fichiers par envoi. {count, plural, one {# fichier a été ignoré} other {# fichiers ont été ignorés}}.",
@@ -251,7 +251,7 @@
     "uploadInterrupted": "Envoi interrompu. Certains fichiers ont peut-être déjà été reçus — vérifiez la liste ci-dessous avant de réessayer.",
     "batchAcceptedToast": "{count, plural, one {# fichier en file pour traitement} other {# fichiers en file pour traitement}}",
     "batchAllRejectedToast": "{count, plural, one {# fichier a été rejeté} other {# fichiers ont été rejetés}}",
-    "batchMixedToast": "{accepted} acceptés · {rejected} rejetés"
+    "batchMixedToast": "{accepted, plural, one {# accepté} other {# acceptés}} · {rejected, plural, one {# rejeté} other {# rejetés}}"
   },
   "Prompt": {
     "loadError": "Impossible de charger le prompt système",
