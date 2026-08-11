@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import QRCode from "qrcode";
 
 import { getWhatsappQr } from "@/lib/bot-api";
+import { getCurrentUserOrNull } from "@/lib/current-user";
 import { getBotConnection } from "@/lib/registry";
 
 export const dynamic = "force-dynamic";
@@ -12,6 +13,13 @@ export const dynamic = "force-dynamic";
  * SVG image here and return only that. Other states pass through their status.
  */
 export async function GET(_req: Request, { params }: { params: Promise<{ botId: string }> }) {
+  // Load-bearing: app/api/* sits outside the (app) layout's session gate and there is no
+  // middleware, so without this the pairing QR is served to anyone who knows a bot id.
+  const user = await getCurrentUserOrNull();
+  if (!user) {
+    return NextResponse.json({ status: "unavailable", connected: false }, { status: 401 });
+  }
+
   const { botId } = await params;
   const conn = await getBotConnection(botId);
   if (!conn) {
