@@ -1,5 +1,4 @@
-import { desc, isNull } from "drizzle-orm";
-import { headers } from "next/headers";
+import { asc, desc, isNull } from "drizzle-orm";
 import { redirect } from "next/navigation";
 
 import {
@@ -7,10 +6,9 @@ import {
   type Member,
   type PendingInvite,
 } from "@/components/members/members-page-client";
-import { auth } from "@/lib/auth";
 import { getCurrentUserOrNull } from "@/lib/current-user";
 import { db } from "@/lib/db";
-import { invitations } from "@/lib/db/schema";
+import { invitations, user } from "@/lib/db/schema";
 
 export const dynamic = "force-dynamic";
 
@@ -21,39 +19,47 @@ function daysUntil(date: Date): number {
 }
 
 export default async function MembersPage() {
-  // Admin-only. The (app) layout already blocks signed-out users; here we send
-  // non-admins back to the fleet rather than rendering an error.
+  // Every signed-in user can see the team and change their own password. The
+  // (app) layout already blocks signed-out users; admin-only controls are hidden
+  // in the client and enforced by `requireAdmin()` in the server actions.
   const me = await getCurrentUserOrNull();
   if (!me) redirect("/login");
-  if (me.role !== "admin") redirect("/");
+  const isAdmin = me.role === "admin";
 
-  const hdrs = await headers();
+  // Read the user table directly rather than `auth.api.listUsers` — that is an
+  // admin-plugin endpoint and rejects member sessions.
   // Single org — 100 is plenty. If a fleet ever outgrows it, this silently caps;
   // add pagination then rather than bumping the number indefinitely.
-  const res = await auth.api.listUsers({ headers: hdrs, query: { limit: 100 } });
-  const rawUsers = (res?.users ?? []) as Array<{
-    id: string;
-    name: string;
-    email: string;
-    username?: string | null;
-    role?: string | null;
-    createdAt: string | Date;
-  }>;
+  const rows = await db
+    .select({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      username: user.username,
+      role: user.role,
+      createdAt: user.createdAt,
+    })
+    .from(user)
+    .orderBy(asc(user.createdAt))
+    .limit(100);
 
-  const members: Member[] = rawUsers.map((u) => ({
+  const members: Member[] = rows.map((u) => ({
     id: u.id,
     name: u.name,
     email: u.email,
     username: u.username ?? null,
     role: u.role === "admin" ? "admin" : "member",
-    createdAt: new Date(u.createdAt).toISOString(),
+    createdAt: u.createdAt.toISOString(),
   }));
 
-  const pending = await db
-    .select()
-    .from(invitations)
-    .where(isNull(invitations.acceptedAt))
-    .orderBy(desc(invitations.createdAt));
+  // Pending invites are admin-only — never ship invitee emails to members.
+  const pending = isAdmin
+    ? await db
+        .select()
+        .from(invitations)
+        .where(isNull(invitations.acceptedAt))
+        .orderBy(desc(invitations.createdAt))
+    : [];
   const invites: PendingInvite[] = pending.map((i) => ({
     id: i.id,
     email: i.email,
@@ -61,5 +67,12 @@ export default async function MembersPage() {
     daysLeft: daysUntil(i.expiresAt),
   }));
 
-  return <MembersPageClient currentUserId={me.id} members={members} invites={invites} />;
+  return (
+    <MembersPageClient
+      currentUserId={me.id}
+      isAdmin={isAdmin}
+      members={members}
+      invites={invites}
+    />
+  );
 }

@@ -392,6 +392,13 @@
     "roleChangedToast": "Rol actualizado",
     "removedToast": "Miembro eliminado",
     "passwordResetToast": "Contraseña actualizada",
+    "memberSubtitle": "Consulta quién forma parte del equipo y gestiona tu propia contraseña.",
+    "changePassword": "Cambiar contraseña",
+    "changePasswordTitle": "Cambia tu contraseña",
+    "changePasswordHint": "Introduce tu contraseña actual y elige una nueva. Se cerrará tu sesión en tus otros dispositivos.",
+    "currentPasswordLabel": "Contraseña actual",
+    "confirmPasswordLabel": "Confirmar nueva contraseña",
+    "passwordChangedToast": "Contraseña cambiada",
     "inviteRevokedToast": "Invitación revocada",
     "expiresIn": "en {days, plural, one {# día} other {# días}}",
     "expiresToday": "hoy"
@@ -421,6 +428,10 @@
     "unauthenticated": "Debes haber iniciado sesión",
     "cannotDemoteSelf": "No puedes quitarte tu propio rol de administrador",
     "cannotRemoveSelf": "No puedes eliminar tu propia cuenta",
+    "currentPasswordIncorrect": "Tu contraseña actual es incorrecta",
+    "passwordTooLong": "La contraseña es demasiado larga",
+    "passwordsDontMatch": "Las contraseñas no coinciden",
+    "useChangePassword": "Usa \"Cambiar contraseña\" para actualizar tu propia contraseña",
     "versionNotFound": "Esa versión del prompt ya no existe"
   }
 }

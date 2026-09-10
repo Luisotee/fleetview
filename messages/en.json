@@ -392,6 +392,13 @@
     "roleChangedToast": "Role updated",
     "removedToast": "Member removed",
     "passwordResetToast": "Password updated",
+    "memberSubtitle": "See who's on the team and manage your own password.",
+    "changePassword": "Change password",
+    "changePasswordTitle": "Change your password",
+    "changePasswordHint": "Enter your current password, then choose a new one. You'll be signed out on your other devices.",
+    "currentPasswordLabel": "Current password",
+    "confirmPasswordLabel": "Confirm new password",
+    "passwordChangedToast": "Password changed",
     "inviteRevokedToast": "Invite revoked",
     "expiresIn": "in {days, plural, one {# day} other {# days}}",
     "expiresToday": "today"
@@ -421,6 +428,10 @@
     "unauthenticated": "You must be signed in",
     "cannotDemoteSelf": "You can't remove your own admin role",
     "cannotRemoveSelf": "You can't remove your own account",
+    "currentPasswordIncorrect": "Your current password is incorrect",
+    "passwordTooLong": "Password is too long",
+    "passwordsDontMatch": "Passwords don't match",
+    "useChangePassword": "Use \"Change password\" to update your own password",
     "versionNotFound": "That prompt version no longer exists"
   }
 }

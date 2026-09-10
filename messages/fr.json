@@ -392,6 +392,13 @@
     "roleChangedToast": "Rôle mis à jour",
     "removedToast": "Membre supprimé",
     "passwordResetToast": "Mot de passe mis à jour",
+    "memberSubtitle": "Consultez les membres de l'équipe et gérez votre propre mot de passe.",
+    "changePassword": "Changer le mot de passe",
+    "changePasswordTitle": "Changez votre mot de passe",
+    "changePasswordHint": "Saisissez votre mot de passe actuel, puis choisissez-en un nouveau. Vous serez déconnecté de vos autres appareils.",
+    "currentPasswordLabel": "Mot de passe actuel",
+    "confirmPasswordLabel": "Confirmer le nouveau mot de passe",
+    "passwordChangedToast": "Mot de passe modifié",
     "inviteRevokedToast": "Invitation révoquée",
     "expiresIn": "dans {days, plural, one {# jour} other {# jours}}",
     "expiresToday": "aujourd'hui"
@@ -421,6 +428,10 @@
     "unauthenticated": "Vous devez être connecté",
     "cannotDemoteSelf": "Vous ne pouvez pas supprimer votre propre rôle d'administrateur",
     "cannotRemoveSelf": "Vous ne pouvez pas supprimer votre propre compte",
+    "currentPasswordIncorrect": "Votre mot de passe actuel est incorrect",
+    "passwordTooLong": "Le mot de passe est trop long",
+    "passwordsDontMatch": "Les mots de passe ne correspondent pas",
+    "useChangePassword": "Utilisez \"Changer le mot de passe\" pour mettre à jour votre propre mot de passe",
     "versionNotFound": "Cette version du prompt n'existe plus"
   }
 }
