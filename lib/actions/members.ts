@@ -5,8 +5,10 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { z } from "zod";
 
+import { isAPIError } from "better-auth/api";
+
 import { auth } from "@/lib/auth";
-import { requireAdmin } from "@/lib/current-user";
+import { getCurrentUser, requireAdmin } from "@/lib/current-user";
 import { writeAudit } from "@/lib/registry";
 
 export type ActionState = { ok: boolean; error?: string };
@@ -77,6 +79,9 @@ export async function resetMemberPasswordAction(
   const t = await getTranslations("Errors");
   try {
     const admin = await requireAdmin();
+    // Your own password goes through `changeOwnPasswordAction`, which requires
+    // the current one.
+    if (userId === admin.id) return { ok: false, error: t("useChangePassword") };
     if (!newPassword || newPassword.length < 8) {
       return { ok: false, error: t("passwordTooShort") };
     }
@@ -91,6 +96,46 @@ export async function resetMemberPasswordAction(
     revalidatePath("/members");
     return { ok: true };
   } catch (err) {
+    return { ok: false, error: errMsg(err, t) };
+  }
+}
+
+/**
+ * Any signed-in user: change your own password. Unlike the admin reset this
+ * verifies the current password, and it signs out your other sessions.
+ */
+export async function changeOwnPasswordAction(
+  currentPassword: string,
+  newPassword: string,
+): Promise<ActionState> {
+  const t = await getTranslations("Errors");
+  try {
+    const me = await getCurrentUser();
+    if (!currentPassword) return { ok: false, error: t("invalidInput") };
+    if (!newPassword || newPassword.length < 8) {
+      return { ok: false, error: t("passwordTooShort") };
+    }
+    // Revoking other sessions issues a fresh session; `nextCookies()` sets its
+    // cookie, so this tab stays signed in.
+    await auth.api.changePassword({
+      headers: await headers(),
+      body: { currentPassword, newPassword, revokeOtherSessions: true },
+    });
+    // Audit the change, never the password.
+    await writeAudit({
+      botId: null,
+      actor: me.email,
+      action: "member.password-change",
+      meta: { userId: me.id },
+    });
+    return { ok: true };
+  } catch (err) {
+    if (isAPIError(err)) {
+      const code = err.body?.code;
+      if (code === "INVALID_PASSWORD") return { ok: false, error: t("currentPasswordIncorrect") };
+      if (code === "PASSWORD_TOO_SHORT") return { ok: false, error: t("passwordTooShort") };
+      if (code === "PASSWORD_TOO_LONG") return { ok: false, error: t("passwordTooLong") };
+    }
     return { ok: false, error: errMsg(err, t) };
   }
 }

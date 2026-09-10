@@ -123,16 +123,14 @@ function UserMenu({ user }: { user: TopBarUser }) {
             <div className="font-mono text-[11px] text-[var(--fg-3)]">{user.email}</div>
           </div>
           <div className="p-1.5">
-            {user.role === "admin" && (
-              <Link
-                href="/members"
-                onClick={() => setOpen(false)}
-                className="flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[12.5px] text-[var(--fg-1)] transition-colors hover:bg-[rgba(255,255,255,0.04)] hover:text-[var(--fg-0)]"
-              >
-                <Icon name="users" size={14} className="text-[var(--fg-3)]" />
-                {t("members")}
-              </Link>
-            )}
+            <Link
+              href="/members"
+              onClick={() => setOpen(false)}
+              className="flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[12.5px] text-[var(--fg-1)] transition-colors hover:bg-[rgba(255,255,255,0.04)] hover:text-[var(--fg-0)]"
+            >
+              <Icon name="users" size={14} className="text-[var(--fg-3)]" />
+              {t("members")}
+            </Link>
             <button
               onClick={onSignOut}
               disabled={signingOut}

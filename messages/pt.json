@@ -392,6 +392,13 @@
     "roleChangedToast": "Função atualizada",
     "removedToast": "Membro removido",
     "passwordResetToast": "Senha atualizada",
+    "memberSubtitle": "Veja quem está na equipe e gerencie sua própria senha.",
+    "changePassword": "Alterar senha",
+    "changePasswordTitle": "Altere sua senha",
+    "changePasswordHint": "Digite sua senha atual e escolha uma nova. Você será desconectado dos outros dispositivos.",
+    "currentPasswordLabel": "Senha atual",
+    "confirmPasswordLabel": "Confirmar nova senha",
+    "passwordChangedToast": "Senha alterada",
     "inviteRevokedToast": "Convite revogado",
     "expiresIn": "em {days, plural, one {# dia} other {# dias}}",
     "expiresToday": "hoje"
@@ -421,6 +428,10 @@
     "unauthenticated": "Você precisa estar autenticado",
     "cannotDemoteSelf": "Você não pode remover seu próprio papel de administrador",
     "cannotRemoveSelf": "Você não pode remover sua própria conta",
+    "currentPasswordIncorrect": "Sua senha atual está incorreta",
+    "passwordTooLong": "A senha é muito longa",
+    "passwordsDontMatch": "As senhas não coincidem",
+    "useChangePassword": "Use \"Alterar senha\" para atualizar sua própria senha",
     "versionNotFound": "Essa versão do prompt não existe mais"
   }
 }

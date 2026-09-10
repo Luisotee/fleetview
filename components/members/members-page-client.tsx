@@ -12,6 +12,7 @@ import { AuthError, AuthField } from "@/components/auth/auth-card";
 import { Badge, BotAvatar, EmptyState, SectionTitle } from "@/components/primitives";
 import {
   changeMemberRoleAction,
+  changeOwnPasswordAction,
   removeMemberAction,
   resetMemberPasswordAction,
 } from "@/lib/actions/members";
@@ -40,10 +41,13 @@ export type PendingInvite = {
 
 export function MembersPageClient({
   currentUserId,
+  isAdmin,
   members,
   invites,
 }: {
   currentUserId: string;
+  /** Members get a read-only list; only their own row has an action. */
+  isAdmin: boolean;
   members: Member[];
   invites: PendingInvite[];
 }) {
@@ -53,6 +57,8 @@ export function MembersPageClient({
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteKey, setInviteKey] = useState(0);
+  const [changePwOpen, setChangePwOpen] = useState(false);
+  const [changePwKey, setChangePwKey] = useState(0);
   const [resetTarget, setResetTarget] = useState<Member | null>(null);
   const [removeTarget, setRemoveTarget] = useState<Member | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<PendingInvite | null>(null);
@@ -62,6 +68,11 @@ export function MembersPageClient({
   function openInvite() {
     setInviteKey((k) => k + 1); // remount the modal so its action state is fresh
     setInviteOpen(true);
+  }
+
+  function openChangePassword() {
+    setChangePwKey((k) => k + 1); // remount so the fields start empty
+    setChangePwOpen(true);
   }
 
   function changeRole(member: Member, role: "admin" | "member") {
@@ -83,14 +94,18 @@ export function MembersPageClient({
       <SectionTitle
         eyebrow={t("eyebrow")}
         right={
-          <Button variant="primary" icon="plus" onClick={openInvite}>
-            {t("inviteButton")}
-          </Button>
+          isAdmin ? (
+            <Button variant="primary" icon="plus" onClick={openInvite}>
+              {t("inviteButton")}
+            </Button>
+          ) : undefined
         }
       >
         {t("title")}
       </SectionTitle>
-      <p className="-mt-2 mb-5 text-[12.5px] text-[var(--fg-2)]">{t("subtitle")}</p>
+      <p className="-mt-2 mb-5 text-[12.5px] text-[var(--fg-2)]">
+        {isAdmin ? t("subtitle") : t("memberSubtitle")}
+      </p>
 
       {/* Members */}
       <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--fg-3)]">
@@ -100,6 +115,7 @@ export function MembersPageClient({
         {members.map((m) => {
           const isSelf = m.id === currentUserId;
           const busy = busyId === m.id;
+          const canManage = isAdmin && !isSelf;
           return (
             <div key={m.id} className="flex items-center gap-3 px-4 py-3">
               <BotAvatar name={m.name} color="#5b8cff" size={34} />
@@ -123,7 +139,7 @@ export function MembersPageClient({
                 {m.role === "admin" ? t("roleAdmin") : t("roleMember")}
               </Badge>
               <div className="flex items-center gap-1">
-                {!isSelf &&
+                {canManage &&
                   (m.role === "admin" ? (
                     <Button
                       size="xs"
@@ -143,16 +159,24 @@ export function MembersPageClient({
                       {t("makeAdmin")}
                     </Button>
                   ))}
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  icon="key"
-                  onClick={() => setResetTarget(m)}
-                  disabled={busy}
-                >
-                  {t("resetPassword")}
-                </Button>
-                {!isSelf && (
+                {isSelf ? (
+                  <Button size="xs" variant="ghost" icon="key" onClick={openChangePassword}>
+                    {t("changePassword")}
+                  </Button>
+                ) : (
+                  canManage && (
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      icon="key"
+                      onClick={() => setResetTarget(m)}
+                      disabled={busy}
+                    >
+                      {t("resetPassword")}
+                    </Button>
+                  )
+                )}
+                {canManage && (
                   <Button
                     size="xs"
                     variant="ghost"
@@ -169,25 +193,29 @@ export function MembersPageClient({
         })}
       </div>
 
-      {/* Pending invites */}
-      <div className="mb-2 mt-7 text-[11px] font-semibold uppercase tracking-wider text-[var(--fg-3)]">
-        {t("pendingTitle")}
-      </div>
-      {invites.length === 0 ? (
-        <div className="card">
-          <EmptyState icon="send" title={t("noPending")} />
-        </div>
-      ) : (
-        <div className="card divide-y divide-[var(--line)] overflow-hidden">
-          {invites.map((inv) => (
-            <InviteRow
-              key={inv.id}
-              invite={inv}
-              busy={busyId === inv.id}
-              onRevoke={() => setRevokeTarget(inv)}
-            />
-          ))}
-        </div>
+      {/* Pending invites (admin-only; the page doesn't load them for members) */}
+      {isAdmin && (
+        <>
+          <div className="mb-2 mt-7 text-[11px] font-semibold uppercase tracking-wider text-[var(--fg-3)]">
+            {t("pendingTitle")}
+          </div>
+          {invites.length === 0 ? (
+            <div className="card">
+              <EmptyState icon="send" title={t("noPending")} />
+            </div>
+          ) : (
+            <div className="card divide-y divide-[var(--line)] overflow-hidden">
+              {invites.map((inv) => (
+                <InviteRow
+                  key={inv.id}
+                  invite={inv}
+                  busy={busyId === inv.id}
+                  onRevoke={() => setRevokeTarget(inv)}
+                />
+              ))}
+            </div>
+          )}
+        </>
       )}
 
       <InviteModal
@@ -199,6 +227,11 @@ export function MembersPageClient({
       <ResetPasswordModal
         member={resetTarget}
         onClose={() => setResetTarget(null)}
+      />
+      <ChangePasswordModal
+        key={changePwKey}
+        open={changePwOpen}
+        onClose={() => setChangePwOpen(false)}
       />
       <RemoveMemberModal
         member={removeTarget}
@@ -433,6 +466,104 @@ function ResetPasswordModal({ member, onClose }: { member: Member | null; onClos
           minLength={8}
         />
       </AuthField>
+    </Modal>
+  );
+}
+
+/** Self-service password change — any role, requires the current password. */
+function ChangePasswordModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const t = useTranslations("Members");
+  const common = useTranslations("Common");
+  const tErr = useTranslations("Errors");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [pending, start] = useTransition();
+
+  const mismatch = confirmPassword.length > 0 && confirmPassword !== newPassword;
+  const valid =
+    currentPassword.length > 0 && newPassword.length >= 8 && confirmPassword === newPassword;
+
+  function submit() {
+    if (!valid) return;
+    start(async () => {
+      const res = await changeOwnPasswordAction(currentPassword, newPassword);
+      if (res.ok) {
+        toast.success(t("passwordChangedToast"));
+        onClose();
+      } else {
+        toast.error(res.error ?? tErr("actionFailed"));
+      }
+    });
+  }
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={t("changePasswordTitle")}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={pending}>
+            {common("cancel")}
+          </Button>
+          <Button
+            variant="primary"
+            icon="key"
+            type="submit"
+            form="change-password-form"
+            loading={pending}
+            disabled={!valid}
+          >
+            {t("changePassword")}
+          </Button>
+        </>
+      }
+    >
+      <p className="mb-3 text-[12.5px] leading-relaxed text-[var(--fg-2)]">
+        {t("changePasswordHint")}
+      </p>
+      <form
+        id="change-password-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+        className="space-y-3.5"
+      >
+        <AuthField label={t("currentPasswordLabel")}>
+          <input
+            type="password"
+            className="input w-full"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            autoComplete="current-password"
+            required
+          />
+        </AuthField>
+        <AuthField label={t("newPasswordLabel")}>
+          <input
+            type="password"
+            className="input w-full"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            autoComplete="new-password"
+            minLength={8}
+            required
+          />
+        </AuthField>
+        <AuthField label={t("confirmPasswordLabel")}>
+          <input
+            type="password"
+            className="input w-full"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            autoComplete="new-password"
+            required
+          />
+        </AuthField>
+        {mismatch && <AuthError message={tErr("passwordsDontMatch")} />}
+      </form>
     </Modal>
   );
 }

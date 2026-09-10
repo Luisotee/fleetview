@@ -392,6 +392,13 @@
     "roleChangedToast": "Rolle aktualisiert",
     "removedToast": "Mitglied entfernt",
     "passwordResetToast": "Passwort aktualisiert",
+    "memberSubtitle": "Sieh, wer im Team ist, und verwalte dein eigenes Passwort.",
+    "changePassword": "Passwort ändern",
+    "changePasswordTitle": "Ändere dein Passwort",
+    "changePasswordHint": "Gib dein aktuelles Passwort ein und wähle dann ein neues. Du wirst auf deinen anderen Geräten abgemeldet.",
+    "currentPasswordLabel": "Aktuelles Passwort",
+    "confirmPasswordLabel": "Neues Passwort bestätigen",
+    "passwordChangedToast": "Passwort geändert",
     "inviteRevokedToast": "Einladung widerrufen",
     "expiresIn": "in {days, plural, one {# Tag} other {# Tagen}}",
     "expiresToday": "heute"
@@ -421,6 +428,10 @@
     "unauthenticated": "Du musst angemeldet sein",
     "cannotDemoteSelf": "Du kannst dir selbst die Administratorrolle nicht entziehen",
     "cannotRemoveSelf": "Du kannst dein eigenes Konto nicht entfernen",
+    "currentPasswordIncorrect": "Dein aktuelles Passwort ist falsch",
+    "passwordTooLong": "Das Passwort ist zu lang",
+    "passwordsDontMatch": "Die Passwörter stimmen nicht überein",
+    "useChangePassword": "Verwende \"Passwort ändern\", um dein eigenes Passwort zu aktualisieren",
     "versionNotFound": "Diese Prompt-Version existiert nicht mehr"
   }
 }
