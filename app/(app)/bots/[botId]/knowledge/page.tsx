@@ -4,16 +4,16 @@ import { notFound } from "next/navigation";
 import { ApiErrorCard } from "@/components/bot/api-error";
 import { KnowledgeBase } from "@/components/bot/knowledge-base";
 import { getKbDocuments, tryBot } from "@/lib/bot-api";
-import { getBot, getBotConnection } from "@/lib/registry";
+import { getAuthorizedConnection, getVisibleBot } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
 export default async function KnowledgePage({ params }: { params: Promise<{ botId: string }> }) {
   const { botId } = await params;
-  const bot = await getBot(botId);
+  const bot = await getVisibleBot(botId);
   if (!bot) notFound();
 
-  const conn = await getBotConnection(botId);
+  const conn = await getAuthorizedConnection(botId);
   const result = conn ? await tryBot(() => getKbDocuments(conn, { limit: 100, offset: 0 })) : null;
 
   if (!result || !result.ok) {

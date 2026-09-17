@@ -4,6 +4,7 @@ import { AddBotCard, ConnectBotButton } from "@/components/fleet/add-bot";
 import { BotCard } from "@/components/fleet/bot-card";
 import { RefreshButton } from "@/components/fleet/refresh-button";
 import { EmptyState, SectionTitle } from "@/components/primitives";
+import { getCurrentUserOrNull } from "@/lib/current-user";
 import { getFleetViews, summarize } from "@/lib/fleet";
 
 // Always reflect live registry + health on load.
@@ -50,13 +51,16 @@ function FleetSummaryBar({ items }: { items: SummaryItem[] }) {
 }
 
 export default async function FleetPage() {
-  const [views, t, ts, f] = await Promise.all([
+  const [views, me, t, ts, f] = await Promise.all([
     getFleetViews(),
+    getCurrentUserOrNull(),
     getTranslations("Fleet"),
     getTranslations("FleetSummary"),
     getFormatter(),
   ]);
   const summary = summarize(views);
+  // Members only see bots granted to them and can't change the registry (lib/access.ts).
+  const isAdmin = me?.role === "admin";
 
   const items: SummaryItem[] = [
     {
@@ -81,7 +85,7 @@ export default async function FleetPage() {
         </div>
         <div className="flex items-center gap-2">
           <RefreshButton />
-          <ConnectBotButton />
+          {isAdmin && <ConnectBotButton />}
         </div>
       </div>
 
@@ -94,9 +98,9 @@ export default async function FleetPage() {
           <div className="card">
             <EmptyState
               icon="fleet"
-              title={t("emptyTitle")}
-              hint={t("emptyHint")}
-              action={<ConnectBotButton />}
+              title={isAdmin ? t("emptyTitle") : t("emptyMemberTitle")}
+              hint={isAdmin ? t("emptyHint") : t("emptyMemberHint")}
+              action={isAdmin ? <ConnectBotButton /> : undefined}
             />
           </div>
         ) : (
@@ -104,7 +108,7 @@ export default async function FleetPage() {
             {views.map((view, i) => (
               <BotCard key={view.bot.id} view={view} index={i} />
             ))}
-            <AddBotCard index={views.length} />
+            {isAdmin && <AddBotCard index={views.length} />}
           </div>
         )}
       </div>

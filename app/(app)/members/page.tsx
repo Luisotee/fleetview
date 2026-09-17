@@ -3,12 +3,15 @@ import { redirect } from "next/navigation";
 
 import {
   MembersPageClient,
+  type AssignableBot,
   type Member,
   type PendingInvite,
 } from "@/components/members/members-page-client";
+import { listBotAccess } from "@/lib/access";
 import { getCurrentUserOrNull } from "@/lib/current-user";
 import { db } from "@/lib/db";
 import { invitations, user } from "@/lib/db/schema";
+import { listBots } from "@/lib/registry";
 
 export const dynamic = "force-dynamic";
 
@@ -67,12 +70,25 @@ export default async function MembersPage() {
     daysLeft: daysUntil(i.expiresAt),
   }));
 
+  // Bot access pickers are admin-only too: members never receive the bot list or grants.
+  // Only id/name/colour are shipped — never the base URL or key material.
+  const [allBots, botAccess] = isAdmin
+    ? await Promise.all([listBots(), listBotAccess()])
+    : [[], {}];
+  const bots: AssignableBot[] = allBots.map((b) => ({
+    id: b.id,
+    name: b.name,
+    avatarColor: b.avatarColor,
+  }));
+
   return (
     <MembersPageClient
       currentUserId={me.id}
       isAdmin={isAdmin}
       members={members}
       invites={invites}
+      bots={bots}
+      botAccess={botAccess}
     />
   );
 }

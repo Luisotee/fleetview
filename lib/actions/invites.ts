@@ -9,6 +9,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
+import { filterExistingBotIds, setMemberBotAccess } from "@/lib/access";
 import { auth } from "@/lib/auth";
 import { requireAdmin } from "@/lib/current-user";
 import { db } from "@/lib/db";
@@ -44,6 +45,7 @@ const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 const createSchema = z.object({
   email: z.string().trim().email("emailInvalid"),
   role: z.enum(["admin", "member"]),
+  botIds: z.array(z.string().uuid("invalidInput")).max(500),
 });
 
 const acceptSchema = z.object({
@@ -63,10 +65,14 @@ export async function createInviteAction(
     const parsed = createSchema.safeParse({
       email: String(formData.get("email") ?? ""),
       role: String(formData.get("role") ?? "member"),
+      botIds: formData.getAll("botIds").map(String),
     });
     if (!parsed.success) return { ok: false, error: firstError(t, parsed.error) };
 
     const email = parsed.data.email.toLowerCase();
+    // Admins reach every bot, so bot grants only apply to member invites.
+    const botIds =
+      parsed.data.role === "member" ? await filterExistingBotIds(parsed.data.botIds) : [];
     // One pending invite per email: re-inviting replaces any outstanding link.
     await db
       .delete(invitations)
@@ -75,6 +81,7 @@ export async function createInviteAction(
     await db.insert(invitations).values({
       email,
       role: parsed.data.role,
+      botIds,
       token,
       invitedBy: admin.id,
       expiresAt: new Date(Date.now() + INVITE_TTL_MS),
@@ -83,7 +90,7 @@ export async function createInviteAction(
       botId: null,
       actor: admin.email,
       action: "member.invite",
-      meta: { email, role: parsed.data.role },
+      meta: { email, role: parsed.data.role, botIds },
     });
     revalidatePath("/members");
     return { ok: true, token };
@@ -138,12 +145,18 @@ export async function acceptInviteAction(
       name: parsed.data.name,
       username: parsed.data.username,
     };
-    await auth.api.signUpEmail({ body, headers: await headers() });
+    const { user: created } = await auth.api.signUpEmail({ body, headers: await headers() });
     // Consume this specific invite (single-use, deterministic).
     await db
       .update(invitations)
       .set({ acceptedAt: new Date() })
       .where(eq(invitations.id, invite.id));
+    // Apply the bots chosen at invite time. Re-filtered because a bot may have been
+    // removed while the invite was pending (grants have a real FK to bots).
+    if (invite.role === "member" && invite.botIds.length > 0) {
+      const botIds = await filterExistingBotIds(invite.botIds);
+      await setMemberBotAccess(created.id, botIds, invite.invitedBy);
+    }
   } catch (err) {
     return { ok: false, error: errMsg(err, t) };
   }

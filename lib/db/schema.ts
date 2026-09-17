@@ -1,5 +1,17 @@
 import { sql } from "drizzle-orm";
-import { boolean, integer, jsonb, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+import { user } from "./auth-schema";
 
 // Better Auth tables (user/session/account/verification) + the invitations
 // table. Re-exported so the drizzle client (lib/db/index.ts) and drizzle-kit
@@ -29,6 +41,27 @@ export const bots = pgTable("bots", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * Per-member bot grants. Admins can reach every bot regardless; a member can
+ * reach only the bots listed here for them. Real FKs (unlike the soft ones
+ * elsewhere) so removing a member or deleting a bot clears its grants.
+ * Read and written only through lib/access.ts.
+ */
+export const botAccess = pgTable(
+  "bot_access",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    botId: uuid("bot_id")
+      .notNull()
+      .references(() => bots.id, { onDelete: "cascade" }),
+    grantedBy: text("granted_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.botId] })],
+);
 
 /**
  * Lightweight audit trail: who changed what, when. Never stores secrets
@@ -72,6 +105,7 @@ export const promptVersions = pgTable(
 
 export type BotRow = typeof bots.$inferSelect;
 export type NewBotRow = typeof bots.$inferInsert;
+export type BotAccessRow = typeof botAccess.$inferSelect;
 export type AuditRow = typeof auditLog.$inferSelect;
 export type NewAuditRow = typeof auditLog.$inferInsert;
 export type PromptVersionRow = typeof promptVersions.$inferSelect;

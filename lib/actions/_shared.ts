@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { BotConnection } from "@/lib/bot-api";
-import { getBotConnection } from "@/lib/registry";
+import { getAuthorizedConnection } from "@/lib/access";
 
 export {
   deletePrompt,
@@ -25,9 +25,12 @@ export type {
   SettingsResponse,
 } from "@/lib/bot-api";
 
-/** Resolve a bot connection (with decrypted key) or throw a friendly error. */
+/**
+ * Resolve a bot connection (with decrypted key) the current user may reach, or
+ * throw a friendly error. No access reads the same as "not found".
+ */
 export async function getBotConnectionOr404(botId: string): Promise<BotConnection> {
-  const conn = await getBotConnection(botId);
+  const conn = await getAuthorizedConnection(botId);
   if (!conn) throw new Error("Bot not found in the registry");
   return conn;
 }

@@ -16,7 +16,8 @@ import {
   type Status,
 } from "@/components/primitives";
 import { getHealth, getOverview, tryBot, type DepState } from "@/lib/bot-api";
-import { getBot, getBotConnection } from "@/lib/registry";
+import { getAuthorizedConnection, getVisibleBot } from "@/lib/access";
+import { getCurrentUserOrNull } from "@/lib/current-user";
 
 export const dynamic = "force-dynamic";
 
@@ -84,16 +85,19 @@ function RegistryRow({
 
 export default async function OverviewPage({ params }: { params: Promise<{ botId: string }> }) {
   const { botId } = await params;
-  const bot = await getBot(botId);
+  const bot = await getVisibleBot(botId);
   if (!bot) notFound();
 
-  const [t, c, f] = await Promise.all([
+  const [t, c, f, me] = await Promise.all([
     getTranslations("BotDetail"),
     getTranslations("Common"),
     getFormatter(),
+    getCurrentUserOrNull(),
   ]);
+  // Editing, re-keying, and removing registry entries is admin-only (enforced in lib/actions/bots.ts).
+  const isAdmin = me?.role === "admin";
 
-  const conn = await getBotConnection(botId);
+  const conn = await getAuthorizedConnection(botId);
   const [health, overview] = conn
     ? await Promise.all([tryBot(() => getHealth(conn)), tryBot(() => getOverview(conn))])
     : [null, null];
@@ -230,9 +234,11 @@ export default async function OverviewPage({ params }: { params: Promise<{ botId
           <RegistryRow label={t("botId")} value={bot.id} mono small />
           <RegistryRow label={t("baseUrl")} value={bot.baseUrl} mono small />
           <RegistryRow label={t("apiKey")} value={t("apiKeyMasked")} mono />
-          <div className="hairline-t mt-3 flex items-center gap-2 pt-3">
-            <BotAdminActions bot={bot} />
-          </div>
+          {isAdmin && (
+            <div className="hairline-t mt-3 flex items-center gap-2 pt-3">
+              <BotAdminActions bot={bot} />
+            </div>
+          )}
         </div>
       </div>
 

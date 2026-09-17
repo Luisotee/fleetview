@@ -15,6 +15,7 @@ import {
   changeOwnPasswordAction,
   removeMemberAction,
   resetMemberPasswordAction,
+  setMemberBotAccessAction,
 } from "@/lib/actions/members";
 import {
   createInviteAction,
@@ -39,17 +40,30 @@ export type PendingInvite = {
   daysLeft: number;
 };
 
+/** Minimal, client-safe bot identity for the access pickers (no URL, no key). */
+export type AssignableBot = {
+  id: string;
+  name: string;
+  avatarColor: string;
+};
+
 export function MembersPageClient({
   currentUserId,
   isAdmin,
   members,
   invites,
+  bots,
+  botAccess,
 }: {
   currentUserId: string;
   /** Members get a read-only list; only their own row has an action. */
   isAdmin: boolean;
   members: Member[];
   invites: PendingInvite[];
+  /** Admin-only (empty for members): every bot, for the access pickers. */
+  bots: AssignableBot[];
+  /** Admin-only (empty for members): userId → granted bot ids. */
+  botAccess: Record<string, string[]>;
 }) {
   const t = useTranslations("Members");
   const tErr = useTranslations("Errors");
@@ -62,6 +76,7 @@ export function MembersPageClient({
   const [resetTarget, setResetTarget] = useState<Member | null>(null);
   const [removeTarget, setRemoveTarget] = useState<Member | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<PendingInvite | null>(null);
+  const [accessTarget, setAccessTarget] = useState<Member | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [, startTransition] = useTransition();
 
@@ -138,6 +153,20 @@ export function MembersPageClient({
               <Badge tone={m.role === "admin" ? "accent" : "neutral"}>
                 {m.role === "admin" ? t("roleAdmin") : t("roleMember")}
               </Badge>
+              {isAdmin &&
+                (m.role === "admin" ? (
+                  <Badge tone="neutral">{t("allBots")}</Badge>
+                ) : (
+                  <Button
+                    size="xs"
+                    variant="secondary"
+                    icon="fleet"
+                    onClick={() => setAccessTarget(m)}
+                    disabled={busy}
+                  >
+                    {t("botAccessButton", { count: (botAccess[m.id] ?? []).length })}
+                  </Button>
+                ))}
               <div className="flex items-center gap-1">
                 {canManage &&
                   (m.role === "admin" ? (
@@ -223,6 +252,15 @@ export function MembersPageClient({
         open={inviteOpen}
         onClose={() => setInviteOpen(false)}
         onCreated={() => router.refresh()}
+        bots={bots}
+      />
+      <BotAccessModal
+        key={accessTarget?.id ?? "none"}
+        member={accessTarget}
+        bots={bots}
+        initial={accessTarget ? (botAccess[accessTarget.id] ?? []) : []}
+        onClose={() => setAccessTarget(null)}
+        onSaved={() => router.refresh()}
       />
       <ResetPasswordModal
         member={resetTarget}
@@ -286,20 +324,134 @@ function InviteRow({
 
 const INVITE_INITIAL: CreateInviteState = { ok: false };
 
+/** Checklist of bots, shared by the invite modal and the per-member access modal. */
+function BotChecklist({
+  bots,
+  selected,
+  onChange,
+}: {
+  bots: AssignableBot[];
+  selected: string[];
+  onChange: (ids: string[]) => void;
+}) {
+  const t = useTranslations("Members");
+  if (bots.length === 0) {
+    return <div className="text-[12.5px] text-[var(--fg-3)]">{t("noBotsToAssign")}</div>;
+  }
+  const toggle = (id: string) =>
+    onChange(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
+  return (
+    <div>
+      <div className="mb-1.5 flex items-center gap-3 text-[11.5px]">
+        <button
+          type="button"
+          className="text-[var(--fg-2)] hover:text-[var(--fg-0)]"
+          onClick={() => onChange(bots.map((b) => b.id))}
+        >
+          {t("selectAll")}
+        </button>
+        <button
+          type="button"
+          className="text-[var(--fg-2)] hover:text-[var(--fg-0)]"
+          onClick={() => onChange([])}
+        >
+          {t("selectNone")}
+        </button>
+      </div>
+      <div className="scroll max-h-64 space-y-0.5 overflow-y-auto">
+        {bots.map((b) => (
+          <label
+            key={b.id}
+            className="flex cursor-pointer items-center gap-2.5 rounded-md px-1.5 py-1.5 text-[12.5px] text-[var(--fg-1)] hover:bg-[rgba(255,255,255,0.03)]"
+          >
+            <input
+              type="checkbox"
+              checked={selected.includes(b.id)}
+              onChange={() => toggle(b.id)}
+              className="h-3.5 w-3.5 accent-[var(--acc)]"
+            />
+            <BotAvatar name={b.name} color={b.avatarColor} size={20} />
+            <span className="truncate">{b.name}</span>
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function BotAccessModal({
+  member,
+  bots,
+  initial,
+  onClose,
+  onSaved,
+}: {
+  member: Member | null;
+  bots: AssignableBot[];
+  initial: string[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const t = useTranslations("Members");
+  const common = useTranslations("Common");
+  const tErr = useTranslations("Errors");
+  // Remounted per member (keyed by id in the parent), so this seeds fresh each open.
+  const [selected, setSelected] = useState<string[]>(initial);
+  const [pending, start] = useTransition();
+
+  function submit() {
+    if (!member) return;
+    start(async () => {
+      const res = await setMemberBotAccessAction(member.id, selected);
+      if (res.ok) {
+        toast.success(t("botAccessSavedToast"));
+        onClose();
+        onSaved();
+      } else {
+        toast.error(res.error ?? tErr("actionFailed"));
+      }
+    });
+  }
+
+  return (
+    <Modal
+      open={!!member}
+      onClose={onClose}
+      title={t("botAccessTitle", { name: member?.name ?? "" })}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={pending}>
+            {common("cancel")}
+          </Button>
+          <Button variant="primary" icon="check" onClick={submit} loading={pending}>
+            {pending ? common("saving") : t("saveAccess")}
+          </Button>
+        </>
+      }
+    >
+      <p className="mb-3 text-[12.5px] leading-relaxed text-[var(--fg-2)]">{t("botAccessHint")}</p>
+      <BotChecklist bots={bots} selected={selected} onChange={setSelected} />
+    </Modal>
+  );
+}
+
 function InviteModal({
   open,
   onClose,
   onCreated,
+  bots,
 }: {
   open: boolean;
   onClose: () => void;
   onCreated: () => void;
+  bots: AssignableBot[];
 }) {
   const t = useTranslations("Members");
   const common = useTranslations("Common");
   const [state, formAction, pending] = useActionState(createInviteAction, INVITE_INITIAL);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<"admin" | "member">("member");
+  const [botIds, setBotIds] = useState<string[]>([]);
   const [copied, setCopied] = useState(false);
 
   const link =
@@ -395,6 +547,14 @@ function InviteModal({
           </div>
           <input type="hidden" name="role" value={role} />
         </AuthField>
+        {role === "member" && (
+          <AuthField label={t("botAccessLabel")}>
+            <BotChecklist bots={bots} selected={botIds} onChange={setBotIds} />
+            {botIds.map((id) => (
+              <input key={id} type="hidden" name="botIds" value={id} />
+            ))}
+          </AuthField>
+        )}
         {state.error && <AuthError message={state.error} />}
       </form>
     </Modal>

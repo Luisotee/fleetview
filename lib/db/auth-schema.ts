@@ -99,6 +99,11 @@ export const invitations = pgTable("invitations", {
   id: uuid("id").primaryKey().defaultRandom(),
   email: text("email").notNull(),
   role: text("role").notNull().default("member"), // "admin" | "member"
+  // Bots a *member* invitee is granted on accept (ignored for admins, who see all).
+  botIds: uuid("bot_ids")
+    .array()
+    .notNull()
+    .default(sql`ARRAY[]::uuid[]`),
   token: text("token").notNull().unique(),
   invitedBy: text("invited_by").notNull(), // user.id (Better Auth text id) or "seed"
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),

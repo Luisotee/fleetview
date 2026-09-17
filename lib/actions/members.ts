@@ -6,9 +6,13 @@ import { headers } from "next/headers";
 import { z } from "zod";
 
 import { isAPIError } from "better-auth/api";
+import { eq } from "drizzle-orm";
 
+import { filterExistingBotIds, setMemberBotAccess } from "@/lib/access";
 import { auth } from "@/lib/auth";
 import { getCurrentUser, requireAdmin } from "@/lib/current-user";
+import { db } from "@/lib/db";
+import { user } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/registry";
 
 export type ActionState = { ok: boolean; error?: string };
@@ -43,6 +47,43 @@ export async function changeMemberRoleAction(userId: string, role: string): Prom
       actor: admin.email,
       action: "member.role-change",
       meta: { userId, role: parsedRole.data },
+    });
+    revalidatePath("/members");
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: errMsg(err, t) };
+  }
+}
+
+const botIdsSchema = z.array(z.string().uuid()).max(500);
+
+/**
+ * Admin-only: replace the set of bots a member can reach. Admins always reach
+ * every bot, so grants are only meaningful (and only accepted) for members.
+ */
+export async function setMemberBotAccessAction(
+  userId: string,
+  botIds: string[],
+): Promise<ActionState> {
+  const t = await getTranslations("Errors");
+  try {
+    const admin = await requireAdmin();
+    const parsed = botIdsSchema.safeParse(botIds);
+    if (!parsed.success) return { ok: false, error: t("invalidInput") };
+    const [target] = await db
+      .select({ id: user.id, role: user.role })
+      .from(user)
+      .where(eq(user.id, userId))
+      .limit(1);
+    if (!target || target.role === "admin") return { ok: false, error: t("invalidInput") };
+
+    const granted = await filterExistingBotIds(parsed.data);
+    await setMemberBotAccess(userId, granted, admin.id);
+    await writeAudit({
+      botId: null,
+      actor: admin.email,
+      action: "member.bot-access",
+      meta: { userId, botIds: granted },
     });
     revalidatePath("/members");
     return { ok: true };

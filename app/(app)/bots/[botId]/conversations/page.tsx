@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { ApiErrorCard } from "@/components/bot/api-error";
 import { Conversations } from "@/components/bot/conversations";
 import { getUsers, tryBot } from "@/lib/bot-api";
-import { getBot, getBotConnection } from "@/lib/registry";
+import { getAuthorizedConnection, getVisibleBot } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
@@ -12,10 +12,10 @@ const PAGE = 25;
 
 export default async function ConversationsPage({ params }: { params: Promise<{ botId: string }> }) {
   const { botId } = await params;
-  const bot = await getBot(botId);
+  const bot = await getVisibleBot(botId);
   if (!bot) notFound();
 
-  const conn = await getBotConnection(botId);
+  const conn = await getAuthorizedConnection(botId);
   const result = conn ? await tryBot(() => getUsers(conn, { limit: PAGE, offset: 0 })) : null;
 
   if (!result || !result.ok) {

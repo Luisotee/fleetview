@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import QRCode from "qrcode";
 
 import { getWhatsappQr } from "@/lib/bot-api";
+import { getAuthorizedConnection } from "@/lib/access";
 import { getCurrentUserOrNull } from "@/lib/current-user";
-import { getBotConnection } from "@/lib/registry";
 
 export const dynamic = "force-dynamic";
 
@@ -12,12 +12,9 @@ export const dynamic = "force-dynamic";
  * NEVER returned to the browser, logged, or placed in a URL — we render it into an
  * SVG image here and return only that. Other states pass through their status.
  *
- * Authorization is session-only by design, and that is the complete boundary: FleetView is a
- * single-org control plane whose whole point is a shared fleet view. `bots` has no owner
- * column (`createdBy` is an audit field, not an ACL), listBots/getBot are unscoped, and the
- * Connection tab already lets any signed-in member pair any bot. This route mirrors
- * app/(app)/bots/[botId]/connection/ and exposes nothing that page doesn't — so there is no
- * per-user ownership check to add here, only the authentication one below.
+ * Authorization mirrors app/(app)/bots/[botId]/connection/: a session is required, and the
+ * bot must be one the user may reach (admins: every bot; members: their `bot_access` grants —
+ * see lib/access.ts). No access answers 404, same as an unknown bot, so ids don't leak.
  */
 export async function GET(_req: Request, { params }: { params: Promise<{ botId: string }> }) {
   // Load-bearing: app/api/* sits outside the (app) layout's session gate and there is no
@@ -28,7 +25,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ botId: 
   }
 
   const { botId } = await params;
-  const conn = await getBotConnection(botId);
+  const conn = await getAuthorizedConnection(botId);
   if (!conn) {
     return NextResponse.json({ status: "unavailable", connected: false }, { status: 404 });
   }

@@ -28,7 +28,8 @@ import {
 export { CHANNELS, hasBaileys, isChannel };
 export type { Bot, Channel, PromptVersion };
 
-function toClientBot(row: BotRow): Bot {
+/** Map a registry row to the client-safe `Bot` shape (no key material). */
+export function toClientBot(row: BotRow): Bot {
   return {
     id: row.id,
     name: row.name,
@@ -41,6 +42,10 @@ function toClientBot(row: BotRow): Bot {
     updatedAt: row.updatedAt.toISOString(),
   };
 }
+
+// NOTE: listBots/getBot/getBotConnection are UNSCOPED — they ignore who is asking.
+// App code (pages, actions, route handlers) must go through lib/access.ts
+// (listVisibleBots / getVisibleBot / getAuthorizedConnection) instead.
 
 export async function listBots(): Promise<Bot[]> {
   const rows = await db.select().from(bots).orderBy(desc(bots.createdAt));
