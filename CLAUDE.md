@@ -176,7 +176,9 @@ roles. Wiring:
   Members page bot picker). Each bot tab page checks for itself
   (layouts and pages render in parallel).
 - Grants are set by admins on the Members page (`setMemberBotAccessAction`) or at
-  invite time (`invitations.botIds`, applied in `acceptInviteAction`).
+  invite time (`invitations.botIds`, applied best-effort in `acceptInviteAction` —
+  a failure is audited as `member.bot-access-failed`, never blocks sign-up).
+  A role change clears the user's grants, so a demoted admin starts with no bots.
 - Registry mutations (connect / edit / re-key / remove a bot) are **admin-only**
   (`requireAdmin` in `lib/actions/bots.ts`; the buttons are hidden for members).
 

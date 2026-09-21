@@ -135,6 +135,7 @@ export async function acceptInviteAction(
     return { ok: false, error: t("inviteInvalid") };
   }
 
+  let userId: string;
   try {
     // `username` is accepted by the sign-up endpoint (username plugin) but isn't
     // in the inferred body type; passing a typed const avoids the excess-property
@@ -151,14 +152,41 @@ export async function acceptInviteAction(
       .update(invitations)
       .set({ acceptedAt: new Date() })
       .where(eq(invitations.id, invite.id));
-    // Apply the bots chosen at invite time. Re-filtered because a bot may have been
-    // removed while the invite was pending (grants have a real FK to bots).
-    if (invite.role === "member" && invite.botIds.length > 0) {
-      const botIds = await filterExistingBotIds(invite.botIds);
-      await setMemberBotAccess(created.id, botIds, invite.invitedBy);
-    }
+    userId = created.id;
   } catch (err) {
     return { ok: false, error: errMsg(err, t) };
+  }
+
+  // Apply the bots chosen at invite time. Best-effort by design: the account exists
+  // and the invite is consumed, so failing here would strand a signed-in user whose
+  // retry can only hit "invite invalid". A failure is logged + audited instead, and
+  // an admin can fix the grants on the Members page (the member shows "0 bots").
+  if (invite.role === "member" && invite.botIds.length > 0) {
+    try {
+      const granted = await setMemberBotAccess(
+        userId,
+        await filterExistingBotIds(invite.botIds),
+        invite.invitedBy,
+      );
+      await writeAudit({
+        botId: null,
+        actor: invite.email,
+        action: "member.bot-access",
+        meta: { userId, botIds: granted, source: "invite" },
+      });
+    } catch (err) {
+      console.error(`invite accept: bot grants failed for user ${userId}`, err);
+      try {
+        await writeAudit({
+          botId: null,
+          actor: invite.email,
+          action: "member.bot-access-failed",
+          meta: { userId, botIds: invite.botIds, source: "invite" },
+        });
+      } catch {
+        // Already logged above; never block the redirect on the audit write.
+      }
+    }
   }
   // Server-side redirect on success: signUpEmail auto-signs-in (nextCookies sets
   // the session cookie on this response), so navigating to the gated home lands

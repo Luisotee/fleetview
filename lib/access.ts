@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { cache } from "react";
 
 import type { BotConnection } from "./bot-api";
@@ -88,21 +88,38 @@ export async function filterExistingBotIds(botIds: string[]): Promise<string[]> 
 }
 
 /**
- * Replace a member's grants with exactly `botIds` (ids must already exist).
+ * Replace a member's grants with exactly `botIds`; returns the ids actually granted.
  * neon-http has no interactive transactions, so delete + insert go in one batch.
+ * The insert selects from `bots` rather than inserting literal ids, so a bot
+ * deleted after the caller's `filterExistingBotIds` is skipped instead of
+ * tripping the FK and failing the whole grant.
  */
 export async function setMemberBotAccess(
   userId: string,
   botIds: string[],
   grantedBy: string,
-): Promise<void> {
+): Promise<string[]> {
   const clear = db.delete(botAccess).where(eq(botAccess.userId, userId));
   if (botIds.length === 0) {
     await clear;
-    return;
+    return [];
   }
-  await db.batch([
+  const [, granted] = await db.batch([
     clear,
-    db.insert(botAccess).values(botIds.map((botId) => ({ userId, botId, grantedBy }))),
+    db
+      .insert(botAccess)
+      .select((qb) =>
+        qb
+          .select({
+            userId: sql<string>`${userId}`.as("user_id"),
+            botId: bots.id,
+            grantedBy: sql<string>`${grantedBy}`.as("granted_by"),
+            createdAt: sql<Date>`now()`.as("created_at"),
+          })
+          .from(bots)
+          .where(inArray(bots.id, botIds)),
+      )
+      .returning({ botId: botAccess.botId }),
   ]);
+  return granted.map((r) => r.botId);
 }

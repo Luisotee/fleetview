@@ -41,12 +41,23 @@ export async function changeMemberRoleAction(userId: string, role: string): Prom
     if (userId === admin.id && parsedRole.data !== "admin") {
       return { ok: false, error: t("cannotDemoteSelf") };
     }
+    const [target] = await db
+      .select({ role: user.role })
+      .from(user)
+      .where(eq(user.id, userId))
+      .limit(1);
+    if (!target) return { ok: false, error: t("invalidInput") };
+    // A role change starts the user from no bot grants: admins can't see or edit
+    // grants (they reach every bot), so leftovers would silently come back on a
+    // later demotion. Cleared BEFORE setRole so a promotion can't leave stale rows.
+    const roleChanges = (target.role ?? "member") !== parsedRole.data;
+    if (roleChanges) await setMemberBotAccess(userId, [], admin.id);
     await auth.api.setRole({ headers: await headers(), body: { userId, role: parsedRole.data } });
     await writeAudit({
       botId: null,
       actor: admin.email,
       action: "member.role-change",
-      meta: { userId, role: parsedRole.data },
+      meta: { userId, role: parsedRole.data, clearedGrants: roleChanges },
     });
     revalidatePath("/members");
     return { ok: true };
