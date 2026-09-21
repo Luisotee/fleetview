@@ -16,7 +16,8 @@ import {
 } from "./_shared";
 import { getCurrentUser } from "@/lib/current-user";
 import { KB_MAX_BATCH_FILES, KB_MAX_FILE_SIZE_BYTES } from "@/lib/bots-shared";
-import { getBotConnection, writeAudit } from "@/lib/registry";
+import { getAuthorizedConnection } from "@/lib/access";
+import { writeAudit } from "@/lib/registry";
 
 export type KbResult = { ok: true; message: string } | { ok: false; error: string };
 
@@ -197,7 +198,7 @@ export async function uploadKbBatchAction(
 
   // Resolved before the try rather than via getBotConnectionOr404: that helper throws a plain
   // Error, which toFailure would mislabel as a transport fault and mark retryable.
-  const conn = await getBotConnection(botId);
+  const conn = await getAuthorizedConnection(botId);
   if (!conn) return reject(t("botNotFound"));
 
   let res: KbBatchUploadResponse;

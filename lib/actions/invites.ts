@@ -9,6 +9,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
+import { filterExistingBotIds, setMemberBotAccess } from "@/lib/access";
 import { auth } from "@/lib/auth";
 import { requireAdmin } from "@/lib/current-user";
 import { db } from "@/lib/db";
@@ -44,6 +45,7 @@ const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 const createSchema = z.object({
   email: z.string().trim().email("emailInvalid"),
   role: z.enum(["admin", "member"]),
+  botIds: z.array(z.string().uuid("invalidInput")).max(500),
 });
 
 const acceptSchema = z.object({
@@ -63,10 +65,14 @@ export async function createInviteAction(
     const parsed = createSchema.safeParse({
       email: String(formData.get("email") ?? ""),
       role: String(formData.get("role") ?? "member"),
+      botIds: formData.getAll("botIds").map(String),
     });
     if (!parsed.success) return { ok: false, error: firstError(t, parsed.error) };
 
     const email = parsed.data.email.toLowerCase();
+    // Admins reach every bot, so bot grants only apply to member invites.
+    const botIds =
+      parsed.data.role === "member" ? await filterExistingBotIds(parsed.data.botIds) : [];
     // One pending invite per email: re-inviting replaces any outstanding link.
     await db
       .delete(invitations)
@@ -75,6 +81,7 @@ export async function createInviteAction(
     await db.insert(invitations).values({
       email,
       role: parsed.data.role,
+      botIds,
       token,
       invitedBy: admin.id,
       expiresAt: new Date(Date.now() + INVITE_TTL_MS),
@@ -83,7 +90,7 @@ export async function createInviteAction(
       botId: null,
       actor: admin.email,
       action: "member.invite",
-      meta: { email, role: parsed.data.role },
+      meta: { email, role: parsed.data.role, botIds },
     });
     revalidatePath("/members");
     return { ok: true, token };
@@ -128,6 +135,7 @@ export async function acceptInviteAction(
     return { ok: false, error: t("inviteInvalid") };
   }
 
+  let userId: string;
   try {
     // `username` is accepted by the sign-up endpoint (username plugin) but isn't
     // in the inferred body type; passing a typed const avoids the excess-property
@@ -138,14 +146,47 @@ export async function acceptInviteAction(
       name: parsed.data.name,
       username: parsed.data.username,
     };
-    await auth.api.signUpEmail({ body, headers: await headers() });
+    const { user: created } = await auth.api.signUpEmail({ body, headers: await headers() });
     // Consume this specific invite (single-use, deterministic).
     await db
       .update(invitations)
       .set({ acceptedAt: new Date() })
       .where(eq(invitations.id, invite.id));
+    userId = created.id;
   } catch (err) {
     return { ok: false, error: errMsg(err, t) };
+  }
+
+  // Apply the bots chosen at invite time. Best-effort by design: the account exists
+  // and the invite is consumed, so failing here would strand a signed-in user whose
+  // retry can only hit "invite invalid". A failure is logged + audited instead, and
+  // an admin can fix the grants on the Members page (the member shows "0 bots").
+  if (invite.role === "member" && invite.botIds.length > 0) {
+    try {
+      const granted = await setMemberBotAccess(
+        userId,
+        await filterExistingBotIds(invite.botIds),
+        invite.invitedBy,
+      );
+      await writeAudit({
+        botId: null,
+        actor: invite.email,
+        action: "member.bot-access",
+        meta: { userId, botIds: granted, source: "invite" },
+      });
+    } catch (err) {
+      console.error(`invite accept: bot grants failed for user ${userId}`, err);
+      try {
+        await writeAudit({
+          botId: null,
+          actor: invite.email,
+          action: "member.bot-access-failed",
+          meta: { userId, botIds: invite.botIds, source: "invite" },
+        });
+      } catch {
+        // Already logged above; never block the redirect on the audit write.
+      }
+    }
   }
   // Server-side redirect on success: signUpEmail auto-signs-in (nextCookies sets
   // the session cookie on this response), so navigating to the gated home lands

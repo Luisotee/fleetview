@@ -2,11 +2,12 @@ import "server-only";
 
 import type { FleetBotView } from "@/components/fleet/bot-card";
 import { getHealth, getOverview, tryBot } from "@/lib/bot-api";
-import { getBotConnection, listBots, type Bot } from "@/lib/registry";
+import { getAuthorizedConnection, listVisibleBots } from "@/lib/access";
+import type { Bot } from "@/lib/bots-shared";
 
 /** Resolve one bot's live health + lifetime overview, fault-tolerant. */
 export async function getBotView(bot: Bot): Promise<FleetBotView> {
-  const conn = await getBotConnection(bot.id);
+  const conn = await getAuthorizedConnection(bot.id);
   if (!conn) {
     return { bot, status: "down", checks: null, overview: null };
   }
@@ -29,9 +30,9 @@ export async function getBotView(bot: Bot): Promise<FleetBotView> {
   };
 }
 
-/** Assemble the full fleet view (all bots, in parallel). */
+/** Assemble the fleet view for the bots the current user can see (in parallel). */
 export async function getFleetViews(): Promise<FleetBotView[]> {
-  const bots = await listBots();
+  const bots = await listVisibleBots();
   return Promise.all(bots.map(getBotView));
 }
 

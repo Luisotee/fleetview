@@ -7,7 +7,8 @@ import { MobileBotBar } from "@/components/bot/mobile-bot-bar";
 import { TabNav, type TabDef } from "@/components/bot/tab-nav";
 import { BotAvatar, ChannelPill, StatusBadge, type Status } from "@/components/primitives";
 import { getHealth, tryBot } from "@/lib/bot-api";
-import { getBot, getBotConnection, hasBaileys } from "@/lib/registry";
+import { getAuthorizedConnection, getVisibleBot } from "@/lib/access";
+import { hasBaileys } from "@/lib/bots-shared";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +18,7 @@ export const dynamic = "force-dynamic";
  * Server-only: the bot connection/key is resolved here and never reaches the client.
  */
 async function LiveStatusBadge({ botId, compact = false }: { botId: string; compact?: boolean }) {
-  const conn = await getBotConnection(botId);
+  const conn = await getAuthorizedConnection(botId);
   let status: Status = "down";
   if (conn) {
     const health = await tryBot(() => getHealth(conn));
@@ -35,7 +36,7 @@ export default async function BotLayout({
   params: Promise<{ botId: string }>;
 }) {
   const { botId } = await params;
-  const bot = await getBot(botId);
+  const bot = await getVisibleBot(botId);
   if (!bot) notFound();
 
   const [t, c] = await Promise.all([getTranslations("BotTabs"), getTranslations("Common")]);

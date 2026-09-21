@@ -70,7 +70,7 @@ browser**. This is non-negotiable and explains the whole module layout:
 
 - Every module that can see a decrypted key or call `/admin/*` starts with
   `import "server-only"`: `lib/db/*`, `lib/crypto.ts`, `lib/bot-api/*`,
-  `lib/registry.ts`, `lib/fleet.ts`, `lib/current-user.ts`, `lib/auth.ts`,
+  `lib/registry.ts`, `lib/access.ts`, `lib/fleet.ts`, `lib/current-user.ts`, `lib/auth.ts`,
   `lib/actions/*`.
   These are reachable only from Server Components / Server Actions / Route Handlers.
 - Keys are encrypted at rest (AES-256-GCM, `lib/crypto.ts`); the DB stores only
@@ -130,7 +130,7 @@ data schemas.
 
 - `lib/db/index.ts` exposes `db` as a **lazy Proxy** so `next build` doesn't need
   `DATABASE_URL` at import time — it initializes (and throws if unset) on first
-  use. `lib/db/schema.ts` defines `bots` + `auditLog`.
+  use. `lib/db/schema.ts` defines `bots`, `botAccess`, `auditLog`, `promptVersions`.
 - `lib/registry.ts` is the CRUD service: `listBots`/`getBot` (client-safe shapes),
   `getBotConnection` (decrypts the key — server only), `createBot`/`updateBot`
   (re-encrypts when a new key is supplied)/`deleteBot`, and `writeAudit`.
@@ -162,6 +162,25 @@ roles. Wiring:
 - First admin: `pnpm db:seed-admin` (gate off); every other account is invite-only.
 - **Build gotcha:** `package.json` pins `pnpm.overrides.kysely` to `^0.28.5` —
   better-auth bundles a kysely-adapter that breaks `next build` on kysely 0.29.
+
+### Access control (who can reach which bot)
+
+- **Admins** reach every bot. **Members** reach only bots granted to them in the
+  `bot_access` table (`userId` + `botId`, real FKs with cascade). No access reads
+  as 404, the same as a missing bot.
+- **`lib/access.ts`** is the one seam: `listVisibleBots` / `getVisibleBot` /
+  `getAuthorizedConnection` (checks access *before* the key is decrypted). Pages,
+  Server Actions (`getBotConnectionOr404` in `lib/actions/_shared.ts`), and
+  `app/api/bots/*` route handlers must use these, never the unscoped registry
+  `listBots`/`getBot`/`getBotConnection` (those are only for admin-gated code, e.g. the
+  Members page bot picker). Each bot tab page checks for itself
+  (layouts and pages render in parallel).
+- Grants are set by admins on the Members page (`setMemberBotAccessAction`) or at
+  invite time (`invitations.botIds`, applied best-effort in `acceptInviteAction` —
+  a failure is audited as `member.bot-access-failed`, never blocks sign-up).
+  A role change clears the user's grants, so a demoted admin starts with no bots.
+- Registry mutations (connect / edit / re-key / remove a bot) are **admin-only**
+  (`requireAdmin` in `lib/actions/bots.ts`; the buttons are hidden for members).
 
 ## Routes & UI conventions
 

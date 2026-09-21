@@ -4,16 +4,17 @@ import { notFound } from "next/navigation";
 import { ApiErrorCard } from "@/components/bot/api-error";
 import { PromptEditor } from "@/components/bot/prompt-editor";
 import { getPrompt, tryBot } from "@/lib/bot-api";
-import { getBot, getBotConnection, listPromptVersions } from "@/lib/registry";
+import { getAuthorizedConnection, getVisibleBot } from "@/lib/access";
+import { listPromptVersions } from "@/lib/registry";
 
 export const dynamic = "force-dynamic";
 
 export default async function PromptPage({ params }: { params: Promise<{ botId: string }> }) {
   const { botId } = await params;
-  const bot = await getBot(botId);
+  const bot = await getVisibleBot(botId);
   if (!bot) notFound();
 
-  const conn = await getBotConnection(botId);
+  const conn = await getAuthorizedConnection(botId);
   const result = conn ? await tryBot(() => getPrompt(conn)) : null;
 
   if (!result || !result.ok) {

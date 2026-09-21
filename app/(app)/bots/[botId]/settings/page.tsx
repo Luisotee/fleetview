@@ -4,16 +4,16 @@ import { notFound } from "next/navigation";
 import { ApiErrorCard } from "@/components/bot/api-error";
 import { SettingsForm } from "@/components/bot/settings-form";
 import { getSettings, tryBot } from "@/lib/bot-api";
-import { getBot, getBotConnection } from "@/lib/registry";
+import { getAuthorizedConnection, getVisibleBot } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
 export default async function SettingsPage({ params }: { params: Promise<{ botId: string }> }) {
   const { botId } = await params;
-  const bot = await getBot(botId);
+  const bot = await getVisibleBot(botId);
   if (!bot) notFound();
 
-  const conn = await getBotConnection(botId);
+  const conn = await getAuthorizedConnection(botId);
   const result = conn ? await tryBot(() => getSettings(conn)) : null;
 
   if (!result || !result.ok) {

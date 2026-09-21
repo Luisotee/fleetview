@@ -4,7 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { getCurrentUser } from "@/lib/current-user";
+import { requireAdmin } from "@/lib/current-user";
 import {
   CHANNELS,
   createBot,
@@ -33,6 +33,17 @@ const baseSchema = z.object({
   avatarColor: z.string().trim().optional(),
   description: z.string().trim().optional(),
 });
+
+// Guards throw "forbidden"/"unauthenticated" (Errors keys); anything else is surfaced verbatim.
+function errMsg(err: unknown, t: ErrorT, fallback: Parameters<ErrorT>[0]): string {
+  if (err instanceof Error) {
+    if (err.message === "forbidden" || err.message === "unauthenticated") {
+      return t(err.message as Parameters<ErrorT>[0]);
+    }
+    return err.message;
+  }
+  return t(fallback);
+}
 
 /** Resolve the first Zod issue's message (a key) to a localized string. */
 function firstError(t: ErrorT, parsed: z.ZodError): string {
@@ -63,7 +74,8 @@ export async function createBotAction(_prev: ActionState, formData: FormData): P
   }
 
   try {
-    const user = await getCurrentUser();
+    // Registry changes (connect, edit/re-key, remove) are admin-only.
+    const user = await requireAdmin();
     const bot = await createBot({
       name: parsed.data.name,
       baseUrl: parsed.data.baseUrl,
@@ -82,7 +94,7 @@ export async function createBotAction(_prev: ActionState, formData: FormData): P
     revalidatePath("/");
     return { ok: true };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : t("createFailed") };
+    return { ok: false, error: errMsg(err, t, "createFailed") };
   }
 }
 
@@ -98,7 +110,8 @@ export async function updateBotAction(_prev: ActionState, formData: FormData): P
   }
 
   try {
-    const user = await getCurrentUser();
+    // Registry changes (connect, edit/re-key, remove) are admin-only.
+    const user = await requireAdmin();
     const reKeyed = raw.apiKey.trim().length > 0;
     const bot = await updateBot(id, {
       name: parsed.data.name,
@@ -119,7 +132,7 @@ export async function updateBotAction(_prev: ActionState, formData: FormData): P
     revalidatePath(`/bots/${id}`);
     return { ok: true };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : t("updateFailed") };
+    return { ok: false, error: errMsg(err, t, "updateFailed") };
   }
 }
 
@@ -127,7 +140,8 @@ export async function deleteBotAction(id: string): Promise<ActionState> {
   const t = await getTranslations("Errors");
   if (!id) return { ok: false, error: t("missingBotId") };
   try {
-    const user = await getCurrentUser();
+    // Registry changes (connect, edit/re-key, remove) are admin-only.
+    const user = await requireAdmin();
     const bot = await getBot(id);
     await deleteBot(id);
     await writeAudit({
@@ -139,6 +153,6 @@ export async function deleteBotAction(id: string): Promise<ActionState> {
     revalidatePath("/");
     return { ok: true };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : t("deleteFailed") };
+    return { ok: false, error: errMsg(err, t, "deleteFailed") };
   }
 }
