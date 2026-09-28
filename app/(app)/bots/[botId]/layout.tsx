@@ -47,6 +47,7 @@ export default async function BotLayout({
       ? [{ segment: "connection", label: t("connection"), icon: "whatsapp", shortLabel: t("connectionShort") }]
       : []),
     { segment: "conversations", label: t("conversations"), icon: "message", shortLabel: t("conversationsShort") },
+    { segment: "broadcasts", label: t("broadcasts"), icon: "send", shortLabel: t("broadcastsShort") },
     { segment: "knowledge", label: t("knowledge"), icon: "fileText", shortLabel: t("knowledgeShort") },
     { segment: "prompt", label: t("prompt"), icon: "command", shortLabel: t("prompt") },
     { segment: "settings", label: t("settings"), icon: "settings", shortLabel: t("settings") },

@@ -223,3 +223,107 @@ export const KbDeleteResponseSchema = z.object({
   deleted_chunks: z.number().optional(),
 });
 export type KbDeleteResponse = z.infer<typeof KbDeleteResponseSchema>;
+
+// ── Broadcasts ───────────────────────────────────────────────────────────────
+// /admin/broadcasts/* (ai-boilerplate routes/broadcasts.py). The four enums are
+// closed on purpose: the bot documents them as a FleetView contract. pause_reason
+// and error_code stay open strings (the UI labels known codes and shows the raw
+// value otherwise), so a new reason on the bot can't blank the page.
+// Timestamps are naive UTC ("2026-09-28T12:00:00", no offset) — see parseBotDate.
+export const BroadcastAudienceSchema = z.enum(["private", "groups", "all"]);
+export type BroadcastAudience = z.infer<typeof BroadcastAudienceSchema>;
+
+export const BroadcastPlatformSchema = z.enum(["baileys", "cloud", "telegram"]);
+export type BroadcastPlatform = z.infer<typeof BroadcastPlatformSchema>;
+
+export const BroadcastStatusSchema = z.enum(["queued", "running", "paused", "completed", "cancelled"]);
+export type BroadcastStatus = z.infer<typeof BroadcastStatusSchema>;
+
+export const BroadcastRecipientStatusSchema = z.enum(["pending", "sent", "failed", "skipped"]);
+export type BroadcastRecipientStatus = z.infer<typeof BroadcastRecipientStatusSchema>;
+
+export const BroadcastCountsSchema = z.object({
+  total: z.number(),
+  pending: z.number(),
+  sent: z.number(),
+  failed: z.number(),
+  skipped: z.number(),
+});
+export type BroadcastCounts = z.infer<typeof BroadcastCountsSchema>;
+
+export const BroadcastPlatformCountsSchema = BroadcastCountsSchema.extend({
+  platform: BroadcastPlatformSchema,
+});
+export type BroadcastPlatformCounts = z.infer<typeof BroadcastPlatformCountsSchema>;
+
+export const BroadcastSchema = z.object({
+  id: z.string(),
+  text: z.string(),
+  footer: z.string(),
+  audience: BroadcastAudienceSchema,
+  platforms: z.array(BroadcastPlatformSchema),
+  status: BroadcastStatusSchema,
+  pause_reason: z.string().nullable(),
+  created_at: z.string(),
+  started_at: z.string().nullable(),
+  finished_at: z.string().nullable(),
+  counts: BroadcastCountsSchema,
+  per_platform: z.array(BroadcastPlatformCountsSchema),
+});
+export type Broadcast = z.infer<typeof BroadcastSchema>;
+
+// GET /admin/broadcasts?limit&offset
+export const BroadcastsResponseSchema = z.object({
+  broadcasts: z.array(BroadcastSchema),
+  total: z.number(),
+  limit: z.number(),
+  offset: z.number(),
+});
+export type BroadcastsResponse = z.infer<typeof BroadcastsResponseSchema>;
+
+// GET /admin/broadcasts/platforms
+export const BroadcastPlatformsResponseSchema = z.object({
+  platforms: z.array(z.object({ platform: BroadcastPlatformSchema, reachable: z.boolean() })),
+});
+export type BroadcastPlatformsResponse = z.infer<typeof BroadcastPlatformsResponseSchema>;
+
+// POST /admin/broadcasts/preview
+export const BroadcastPreviewResponseSchema = z.object({
+  audience: BroadcastAudienceSchema,
+  platforms: z.array(BroadcastPlatformSchema),
+  total_recipients: z.number(),
+  per_platform: z.array(
+    z.object({
+      platform: BroadcastPlatformSchema,
+      recipients: z.number(),
+      skipped_cloud_window: z.number(),
+    }),
+  ),
+  opted_out: z.number(),
+  not_whitelisted: z.number(),
+  no_selected_platform: z.number(),
+  skipped_cloud_window: z.number(),
+  skipped_unknown_client: z.number(),
+  estimated_baileys_seconds: z.number(),
+});
+export type BroadcastPreviewResponse = z.infer<typeof BroadcastPreviewResponseSchema>;
+
+// GET /admin/broadcasts/{id}/recipients?status&limit&offset
+export const BroadcastRecipientSchema = z.object({
+  address: z.string(),
+  name: z.string().nullable(),
+  platform: BroadcastPlatformSchema,
+  status: BroadcastRecipientStatusSchema,
+  error_code: z.string().nullable(),
+  attempts: z.number(),
+  sent_at: z.string().nullable(),
+});
+export type BroadcastRecipient = z.infer<typeof BroadcastRecipientSchema>;
+
+export const BroadcastRecipientsResponseSchema = z.object({
+  recipients: z.array(BroadcastRecipientSchema),
+  total: z.number(),
+  limit: z.number(),
+  offset: z.number(),
+});
+export type BroadcastRecipientsResponse = z.infer<typeof BroadcastRecipientsResponseSchema>;
