@@ -4,6 +4,11 @@ import { cache } from "react";
 
 import { type BotConnection, botFetch, botFetchJson } from "./client";
 import {
+  BroadcastPlatformsResponseSchema,
+  BroadcastPreviewResponseSchema,
+  BroadcastRecipientsResponseSchema,
+  BroadcastSchema,
+  BroadcastsResponseSchema,
   HealthRawSchema,
   KbBatchUploadResponseSchema,
   KbDeleteResponseSchema,
@@ -16,6 +21,14 @@ import {
   UsersResponseSchema,
   WhatsAppLogoutResponseSchema,
   WhatsAppStatusSchema,
+  type Broadcast,
+  type BroadcastAudience,
+  type BroadcastPlatform,
+  type BroadcastPlatformsResponse,
+  type BroadcastPreviewResponse,
+  type BroadcastRecipientStatus,
+  type BroadcastRecipientsResponse,
+  type BroadcastsResponse,
   type HealthRaw,
   type KbBatchUploadResponse,
   type KbDeleteResponse,
@@ -255,4 +268,97 @@ export function deleteKb(conn: BotConnection, documentId: string): Promise<KbDel
     KbDeleteResponseSchema,
     { method: "DELETE" },
   );
+}
+
+// ── Broadcasts ───────────────────────────────────────────────────────────────
+// A bot that predates broadcasts answers 404 on all of these; callers treat that
+// as "unsupported" rather than an error.
+
+/** Which chat clients the bot can reach right now (it probes each, up to ~3s). */
+export function getBroadcastPlatforms(conn: BotConnection): Promise<BroadcastPlatformsResponse> {
+  return botFetchJson(conn, "/admin/broadcasts/platforms", BroadcastPlatformsResponseSchema);
+}
+
+/** `platforms` omitted = every reachable chat client. */
+export type BroadcastTarget = { audience: BroadcastAudience; platforms?: BroadcastPlatform[] };
+
+export function previewBroadcast(
+  conn: BotConnection,
+  target: BroadcastTarget,
+): Promise<BroadcastPreviewResponse> {
+  // Same work as create minus the insert (client probe + audience plan), so same budget.
+  return botFetchJson(
+    conn,
+    "/admin/broadcasts/preview",
+    BroadcastPreviewResponseSchema,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(target),
+    },
+    { timeoutMs: 20_000 },
+  );
+}
+
+/**
+ * Snapshot the recipients and queue the broadcast. The bot probes its clients and
+ * inserts one row per recipient before answering, so give it more room than a read.
+ * Re-sending the same `idempotency_key` returns the existing broadcast (200), which is
+ * what makes a retry after a timeout safe.
+ */
+export function createBroadcast(
+  conn: BotConnection,
+  body: BroadcastTarget & { text: string; idempotency_key: string },
+): Promise<Broadcast> {
+  return botFetchJson(
+    conn,
+    "/admin/broadcasts",
+    BroadcastSchema,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    },
+    { timeoutMs: 20_000 },
+  );
+}
+
+export function listBroadcasts(
+  conn: BotConnection,
+  params: { limit?: number; offset?: number } = {},
+): Promise<BroadcastsResponse> {
+  return botFetchJson(conn, "/admin/broadcasts", BroadcastsResponseSchema, {}, {
+    query: { limit: params.limit, offset: params.offset },
+  });
+}
+
+export function getBroadcast(conn: BotConnection, id: string): Promise<Broadcast> {
+  return botFetchJson(conn, `/admin/broadcasts/${encodeURIComponent(id)}`, BroadcastSchema);
+}
+
+export function getBroadcastRecipients(
+  conn: BotConnection,
+  id: string,
+  params: { status?: BroadcastRecipientStatus; limit?: number; offset?: number } = {},
+): Promise<BroadcastRecipientsResponse> {
+  return botFetchJson(
+    conn,
+    `/admin/broadcasts/${encodeURIComponent(id)}/recipients`,
+    BroadcastRecipientsResponseSchema,
+    {},
+    { query: { status: params.status, limit: params.limit, offset: params.offset } },
+  );
+}
+
+export type BroadcastControl = "pause" | "resume" | "cancel";
+
+/** Pause / resume / cancel. The bot answers 409 when the current status doesn't allow it. */
+export function controlBroadcast(
+  conn: BotConnection,
+  id: string,
+  action: BroadcastControl,
+): Promise<Broadcast> {
+  return botFetchJson(conn, `/admin/broadcasts/${encodeURIComponent(id)}/${action}`, BroadcastSchema, {
+    method: "POST",
+  });
 }

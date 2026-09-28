@@ -135,7 +135,7 @@ data schemas.
   `getBotConnection` (decrypts the key — server only), `createBot`/`updateBot`
   (re-encrypts when a new key is supplied)/`deleteBot`, and `writeAudit`.
 - `lib/actions/*` are the `"use server"` entry points (bots, prompt, settings, kb,
-  conversations). Each validates input with Zod, calls `lib/bot-api`, writes an
+  conversations, broadcasts). Each validates input with Zod, calls `lib/bot-api`, writes an
   audit row, and `revalidatePath(...)`. Audit `meta` must never contain a key.
 
 ## Auth (Better Auth)
@@ -190,9 +190,16 @@ roles. Wiring:
   `invite/[token]` screens; root `app/layout.tsx` is a thin provider shell.
 - `app/(app)/page.tsx` — Fleet (force-dynamic). `app/(app)/bots/[botId]/layout.tsx`
   is the detail shell; tabs are nested routes (`page.tsx`, `connection/`,
-  `conversations/`, `knowledge/`, `prompt/`, `settings/`). `app/(app)/members/` is
+  `conversations/`, `broadcasts/`, `knowledge/`, `prompt/`, `settings/`). `app/(app)/members/` is
   the admin-only team page. The Connection tab only renders for bots with a Baileys
   WhatsApp channel (`hasBaileys`).
+- Broadcasts (`/admin/broadcasts/*`, ai-boilerplate `routes/broadcasts.py`): the
+  status/audience/platform/recipient-status enums are closed on both sides by
+  contract; `pause_reason`/`error_code` stay open strings. A bot answering 404 on
+  the list renders as "unsupported" (it predates the API). Create sends a
+  client-minted `idempotency_key` per confirm step, so a timed-out send is safe to
+  retry; active broadcasts are polled via `getBroadcastAction` (the bot exempts
+  that GET from rate limiting). Bot timestamps are naive UTC — use `parseBotDate`.
 - Next 16: route `params` is a **Promise** — `await` it. Pages doing live bot
   reads use `export const dynamic = "force-dynamic"`.
 - shadcn here is the **base-nova** style → built on **Base UI** (`@base-ui/react`),

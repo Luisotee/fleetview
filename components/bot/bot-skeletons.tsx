@@ -140,7 +140,7 @@ export function BotShellSkeleton({ children }: { children: ReactNode }) {
       {/* Desktop: tab rail (plain row — no sticky for the fallback) */}
       <div className="hairline-b hidden px-6 pt-4 md:block">
         <div className="flex items-center gap-1">
-          {[70, 84, 96, 96, 64, 68].map((w, i) => (
+          {[70, 84, 96, 84, 96, 64, 68].map((w, i) => (
             <div key={i} className="px-3 py-2">
               <Skeleton width={w} height={14} />
             </div>
@@ -162,7 +162,7 @@ export function BotShellSkeleton({ children }: { children: ReactNode }) {
         }}
       >
         <div className="flex items-stretch" style={{ height: 56 }}>
-          {Array.from({ length: 6 }, (_, i) => (
+          {Array.from({ length: 7 }, (_, i) => (
             <div key={i} className="flex flex-1 flex-col items-center justify-center gap-1">
               <Skeleton width={20} height={20} rounded="md" />
               <Skeleton width={26} height={8} />
