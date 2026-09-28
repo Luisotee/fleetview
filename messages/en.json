@@ -455,6 +455,7 @@
     "composeTitle": "New broadcast",
     "composeHint": "Send one message, such as a changelog or announcement, to every chat this bot has talked to.",
     "activeNotice": "A broadcast is already queued or running. Pause or cancel it before starting another.",
+    "staleNotice": "Couldn't refresh live progress. Showing the last known state.",
     "textPlaceholder": "Write the message…",
     "footerNote": "The bot's opt-out footer (Settings › broadcast_footer) is appended to every message.",
     "audienceLabel": "Audience",
@@ -544,6 +545,7 @@
       "unknown_client": "Unknown WhatsApp client",
       "not_whitelisted": "Not whitelisted"
     },
+    "errorCodeHttp": "HTTP error {status}",
     "colRecipient": "Recipient",
     "colPlatform": "Platform",
     "colStatus": "Status",

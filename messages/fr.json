@@ -455,6 +455,7 @@
     "composeTitle": "Nouvelle diffusion",
     "composeHint": "Envoyez un message, comme un changelog ou une annonce, à tous les chats avec lesquels ce bot a échangé.",
     "activeNotice": "Une diffusion est déjà en file d'attente ou en cours. Mettez-la en pause ou annulez-la avant d'en lancer une autre.",
+    "staleNotice": "Impossible d'actualiser la progression en direct. Dernier état connu affiché.",
     "textPlaceholder": "Écrivez le message…",
     "footerNote": "Le pied de page de désinscription du bot (Paramètres › broadcast_footer) est ajouté à chaque message.",
     "audienceLabel": "Audience",
@@ -544,6 +545,7 @@
       "unknown_client": "Client WhatsApp inconnu",
       "not_whitelisted": "Absent de la liste blanche"
     },
+    "errorCodeHttp": "Erreur HTTP {status}",
     "colRecipient": "Destinataire",
     "colPlatform": "Plateforme",
     "colStatus": "Statut",

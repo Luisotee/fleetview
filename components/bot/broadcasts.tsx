@@ -1,7 +1,7 @@
 "use client";
 
 import { useFormatter, useTranslations } from "next-intl";
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/button";
@@ -15,6 +15,7 @@ import {
   listBroadcastsAction,
   listRecipientsAction,
   previewBroadcastAction,
+  type BroadcastResult,
 } from "@/lib/actions/broadcasts";
 import type {
   Broadcast,
@@ -27,7 +28,7 @@ import type {
   BroadcastRecipientStatus,
   BroadcastStatus,
 } from "@/lib/bot-api";
-import { cn, parseBotDate } from "@/lib/utils";
+import { cn, newUuid, parseBotDate } from "@/lib/utils";
 
 /** Mirrors the bot's BroadcastCreateRequest.text max_length. */
 const MAX_TEXT = 3500;
@@ -82,6 +83,31 @@ function isActive(b: Broadcast): boolean {
   return ACTIVE.includes(b.status);
 }
 
+/**
+ * Fold a fresh first page into the loaded list: page 1 in the bot's order, then every
+ * already-loaded item it doesn't contain, in their existing order. Broadcasts are only
+ * ever added at the head (newest first, never deleted), so the result stays a
+ * contiguous prefix of the full list and `length` stays a valid "Load more" offset.
+ */
+function mergeFirstPage(items: Broadcast[], firstPage: Broadcast[]): Broadcast[] {
+  const ids = new Set(firstPage.map((b) => b.id));
+  return [...firstPage, ...items.filter((b) => !ids.has(b.id))];
+}
+
+/** Append a later page, skipping anything already listed. */
+function appendNew(items: Broadcast[], page: Broadcast[]): Broadcast[] {
+  const ids = new Set(items.map((b) => b.id));
+  return [...items, ...page.filter((b) => !ids.has(b.id))];
+}
+
+/** A previewed message, exactly as it will be sent. */
+type Draft = {
+  preview: BroadcastPreviewResponse;
+  text: string;
+  target: { audience: BroadcastAudience; platforms?: BroadcastPlatform[] };
+  key: string;
+};
+
 /** Prepend/replace by id, keeping newest-first order for fresh items. */
 function upsert(items: Broadcast[], next: Broadcast): Broadcast[] {
   return items.some((b) => b.id === next.id)
@@ -106,38 +132,61 @@ export function Broadcasts({
   const common = useTranslations("Common");
   const f = useFormatter();
 
+  const tErr = useTranslations("Errors");
+
   const [items, setItems] = useState<Broadcast[]>(initial);
   const [total, setTotal] = useState(initialTotal);
   const [text, setText] = useState("");
   const [audience, setAudience] = useState<BroadcastAudience>("private");
   const [selected, setSelected] = useState<BroadcastPlatform[]>([]);
-  // The idempotency key is minted when the confirm step opens and reused for every
-  // send attempt from it, so a retry after a timeout replays instead of duplicating.
-  const [confirm, setConfirm] = useState<{ preview: BroadcastPreviewResponse; key: string } | null>(null);
-  const [cancelTarget, setCancelTarget] = useState<Broadcast | null>(null);
-  const [recipientsOf, setRecipientsOf] = useState<Broadcast | null>(null);
+  // What the confirm modal shows and sends. Kept after close (only `confirmOpen` flips)
+  // so the content doesn't collapse to "Send to 0" during the exit animation.
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  // The idempotency key belongs to the composed message, not to one modal instance:
+  // closing the modal after a timeout and re-sending the same message must replay the
+  // same broadcast, never create a second one. Cleared only once a create is confirmed.
+  const [sendKey, setSendKey] = useState<{ sig: string; key: string } | null>(null);
+  const [cancelTargetId, setCancelTargetId] = useState<string | null>(null);
+  const [recipientsOfId, setRecipientsOfId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  // A poll failed: the list may be out of date, so don't let it lock the composer.
+  const [stale, setStale] = useState(false);
   const [previewing, startPreview] = useTransition();
   const [sending, startSend] = useTransition();
   const [loadingMore, startLoadMore] = useTransition();
   const [refreshing, startRefresh] = useTransition();
+  // Bumped by every pause/resume/cancel; a poll tick that started before one discards
+  // its (now older) results instead of reverting the user's change.
+  const controlSeq = useRef(0);
 
   const active = items.find(isActive) ?? null;
+  const locked = !!active && !stale;
   const trimmed = text.trim();
-  const target = { audience, platforms: selected.length > 0 ? selected : undefined };
+  const cancelTarget = cancelTargetId ? (items.find((b) => b.id === cancelTargetId) ?? null) : null;
+  const recipientsOf = recipientsOfId ? (items.find((b) => b.id === recipientsOfId) ?? null) : null;
 
   const platformLabel = (p: BroadcastPlatform) => t(`platform.${p}`);
   const fmtDate = (iso: string | null) =>
     iso ? f.dateTime(parseBotDate(iso), { dateStyle: "medium", timeStyle: "short" }) : "—";
 
-  const refresh = useCallback(async () => {
-    const res = await listBroadcastsAction(botId, pageSize, 0);
-    if (res.ok) {
-      setItems(res.data.broadcasts);
+  /** Merge a fresh first page in without dropping pages loaded via "Load more". */
+  const refresh = useCallback(async (): Promise<boolean> => {
+    try {
+      const res = await listBroadcastsAction(botId, pageSize, 0);
+      if (!res.ok) {
+        toast.error(res.error);
+        return false;
+      }
+      setItems((cur) => mergeFirstPage(cur, res.data.broadcasts));
       setTotal(res.data.total);
+      setStale(false);
+      return true;
+    } catch {
+      toast.error(tErr("actionFailed"));
+      return false;
     }
-    return res;
-  }, [botId, pageSize]);
+  }, [botId, pageSize, tErr]);
 
   // Poll every active broadcast while any exists; stops once none is queued/running.
   const activeKey = items
@@ -149,7 +198,16 @@ export function Broadcasts({
     const ids = activeKey.split(",");
     const id = setInterval(async () => {
       if (document.visibilityState !== "visible") return;
-      const results = await Promise.all(ids.map((bid) => getBroadcastAction(botId, bid)));
+      const seq = controlSeq.current;
+      let results: BroadcastResult[];
+      try {
+        results = await Promise.all(ids.map((bid) => getBroadcastAction(botId, bid)));
+      } catch {
+        setStale(true);
+        return;
+      }
+      if (seq !== controlSeq.current) return;
+      setStale(results.some((r) => !r.ok));
       setItems((cur) => results.reduce((acc, r) => (r.ok ? upsert(acc, r.broadcast) : acc), cur));
     }, POLL_MS);
     return () => clearInterval(id);
@@ -159,54 +217,72 @@ export function Broadcasts({
     setSelected((cur) => (cur.includes(p) ? cur.filter((x) => x !== p) : [...cur, p]));
 
   const onPreview = () => {
+    const target = { audience, platforms: selected.length > 0 ? selected : undefined };
+    const sig = JSON.stringify({ text: trimmed, ...target });
     startPreview(async () => {
-      const res = await previewBroadcastAction(botId, target);
-      if (res.ok) setConfirm({ preview: res.preview, key: crypto.randomUUID() });
-      else toast.error(res.error);
+      try {
+        const res = await previewBroadcastAction(botId, target);
+        if (!res.ok) {
+          toast.error(res.error);
+          return;
+        }
+        const key = sendKey?.sig === sig ? sendKey.key : newUuid();
+        setSendKey({ sig, key });
+        setDraft({ preview: res.preview, text: trimmed, target, key });
+        setConfirmOpen(true);
+      } catch {
+        toast.error(tErr("actionFailed"));
+      }
     });
   };
 
   const onSend = () => {
-    if (!confirm) return;
-    const { key } = confirm;
+    if (!draft) return;
+    const input = { ...draft.target, text: draft.text, idempotencyKey: draft.key };
     startSend(async () => {
-      const res = await createBroadcastAction(botId, { ...target, text: trimmed, idempotencyKey: key });
-      if (res.ok) {
-        // A replayed idempotency key returns a broadcast we may already list.
-        if (!items.some((b) => b.id === res.broadcast.id)) setTotal((n) => n + 1);
-        setItems((cur) => upsert(cur, res.broadcast));
-        setConfirm(null);
+      try {
+        let res = await createBroadcastAction(botId, input);
+        // We stopped waiting, so the bot may or may not have created it. Re-sending the
+        // SAME key is definitive: the bot replays an existing broadcast, and a create
+        // that is still committing holds the advisory lock, so the retry waits for it
+        // and then finds it by key instead of inserting a second one.
+        if (!res.ok && res.unknown) res = await createBroadcastAction(botId, input);
+        if (!res.ok) {
+          toast.error(res.unknown ? t("sendTimedOut") : res.error);
+          return;
+        }
+        const created = res.broadcast;
+        // A replayed key returns a broadcast we may already list.
+        if (!items.some((b) => b.id === created.id)) setTotal((n) => n + 1);
+        setItems((cur) => upsert(cur, created));
+        setSendKey(null);
+        setConfirmOpen(false);
         setText("");
         toast.success(t("queuedToast"));
-        return;
+      } catch {
+        toast.error(tErr("actionFailed"));
       }
-      if (res.unknown) {
-        // We stopped waiting, but the bot may have created it. Look before offering a retry.
-        const fresh = await refresh();
-        if (fresh.ok && fresh.data.broadcasts.some(isActive)) {
-          setConfirm(null);
-          setText("");
-          toast.success(t("queuedToast"));
-        } else {
-          toast.error(t("sendTimedOut"));
-        }
-        return;
-      }
-      toast.error(res.error);
     });
   };
 
-  const control = async (b: Broadcast, action: BroadcastControl) => {
+  /** Returns whether the bot accepted the change. */
+  const control = async (b: Broadcast, action: BroadcastControl): Promise<boolean> => {
+    controlSeq.current += 1;
     setBusyId(b.id);
     try {
       const res = await controlBroadcastAction(botId, b.id, action);
       if (res.ok) {
         setItems((cur) => upsert(cur, res.broadcast));
         toast.success(t(CONTROL_TOAST[action]));
-      } else {
-        toast.error(res.error);
-        void refresh();
+        return true;
       }
+      // Usually a 409: the broadcast moved on (e.g. finished) since we last looked.
+      toast.error(res.error);
+      void refresh();
+      return false;
+    } catch {
+      toast.error(tErr("actionFailed"));
+      return false;
     } finally {
       setBusyId(null);
     }
@@ -214,12 +290,27 @@ export function Broadcasts({
 
   const onLoadMore = () => {
     startLoadMore(async () => {
-      const res = await listBroadcastsAction(botId, pageSize, items.length);
-      if (res.ok) {
-        setItems((cur) => [...cur, ...res.data.broadcasts.filter((b) => !cur.some((c) => c.id === b.id))]);
+      try {
+        let head: Broadcast[] | null = null;
+        let res = await listBroadcastsAction(botId, pageSize, items.length);
+        if (res.ok && res.data.total > total) {
+          // Broadcasts were created elsewhere, shifting every offset. Pull the new head
+          // in first, then ask again from the corrected position.
+          const first = await listBroadcastsAction(botId, pageSize, 0);
+          if (first.ok) {
+            head = first.data.broadcasts;
+            res = await listBroadcastsAction(botId, pageSize, mergeFirstPage(items, head).length);
+          }
+        }
+        if (!res.ok) {
+          toast.error(res.error);
+          return;
+        }
+        const page = res.data.broadcasts;
+        setItems((cur) => appendNew(head ? mergeFirstPage(cur, head) : cur, page));
         setTotal(res.data.total);
-      } else {
-        toast.error(res.error);
+      } catch {
+        toast.error(tErr("actionFailed"));
       }
     });
   };
@@ -248,7 +339,26 @@ export function Broadcasts({
           </div>
         </div>
 
-        {active && (
+        {stale && active && (
+          <div
+            className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2 text-[12px] leading-snug"
+            style={{
+              background: "rgba(239,107,107,0.08)",
+              border: "1px solid rgba(239,107,107,0.25)",
+              color: "#fca5a5",
+            }}
+          >
+            <span className="flex items-start gap-2">
+              <Icon name="alert" size={14} className="mt-px shrink-0" />
+              {t("staleNotice")}
+            </span>
+            <Button variant="ghost" size="xs" icon="refresh" loading={refreshing} onClick={() => startRefresh(async () => void (await refresh()))}>
+              {common("refresh")}
+            </Button>
+          </div>
+        )}
+
+        {locked && (
           <div
             className="mt-3 flex items-start gap-2 rounded-lg px-3 py-2 text-[12px] leading-snug"
             style={{
@@ -266,7 +376,7 @@ export function Broadcasts({
           value={text}
           onChange={(e) => setText(e.target.value)}
           maxLength={MAX_TEXT}
-          disabled={!!active}
+          disabled={locked}
           placeholder={t("textPlaceholder")}
           className="input mt-3 min-h-[120px] w-full resize-y py-2 leading-relaxed"
         />
@@ -287,7 +397,7 @@ export function Broadcasts({
                     key={a}
                     type="button"
                     aria-pressed={audience === a}
-                    disabled={!!active}
+                    disabled={locked}
                     onClick={() => setAudience(a)}
                     className={cn(
                       "rounded px-3 py-1 text-[12.5px] transition-colors",
@@ -318,7 +428,7 @@ export function Broadcasts({
                       <input
                         type="checkbox"
                         checked={selected.includes(platform)}
-                        disabled={!reachable || !!active}
+                        disabled={!reachable || locked}
                         onChange={() => togglePlatform(platform)}
                         className="h-3.5 w-3.5 accent-[var(--acc)]"
                       />
@@ -335,7 +445,7 @@ export function Broadcasts({
             icon="eye"
             onClick={onPreview}
             loading={previewing}
-            disabled={!!active || trimmed.length === 0}
+            disabled={locked || trimmed.length === 0}
           >
             {t("preview")}
           </Button>
@@ -376,8 +486,8 @@ export function Broadcasts({
                 platformLabel={platformLabel}
                 onPause={() => void control(b, "pause")}
                 onResume={() => void control(b, "resume")}
-                onCancel={() => setCancelTarget(b)}
-                onRecipients={() => setRecipientsOf(b)}
+                onCancel={() => setCancelTargetId(b.id)}
+                onRecipients={() => setRecipientsOfId(b.id)}
               />
             ))}
           </div>
@@ -394,13 +504,13 @@ export function Broadcasts({
 
       {/* Preview → confirm */}
       <Modal
-        open={!!confirm}
-        onClose={() => !sending && setConfirm(null)}
+        open={confirmOpen}
+        onClose={() => !sending && setConfirmOpen(false)}
         title={t("confirmTitle")}
         width={560}
         footer={
           <>
-            <Button variant="ghost" onClick={() => setConfirm(null)} disabled={sending}>
+            <Button variant="ghost" onClick={() => setConfirmOpen(false)} disabled={sending}>
               {common("cancel")}
             </Button>
             <Button
@@ -408,19 +518,19 @@ export function Broadcasts({
               icon="send"
               onClick={onSend}
               loading={sending}
-              disabled={!confirm || confirm.preview.total_recipients === 0}
+              disabled={!draft || draft.preview.total_recipients === 0}
             >
-              {t("sendN", { count: confirm?.preview.total_recipients ?? 0 })}
+              {t("sendN", { count: draft?.preview.total_recipients ?? 0 })}
             </Button>
           </>
         }
       >
-        {confirm && (
+        {draft && (
           <PreviewBody
-            preview={confirm.preview}
-            text={trimmed}
+            preview={draft.preview}
+            text={draft.text}
             platformLabel={platformLabel}
-            eta={fmtDuration(confirm.preview.estimated_baileys_seconds)}
+            eta={fmtDuration(draft.preview.estimated_baileys_seconds)}
           />
         )}
       </Modal>
@@ -428,11 +538,11 @@ export function Broadcasts({
       {/* Cancel confirm */}
       <Modal
         open={!!cancelTarget}
-        onClose={() => setCancelTarget(null)}
+        onClose={() => setCancelTargetId(null)}
         title={t("cancelTitle")}
         footer={
           <>
-            <Button variant="ghost" onClick={() => setCancelTarget(null)}>
+            <Button variant="ghost" onClick={() => setCancelTargetId(null)}>
               {t("keepGoing")}
             </Button>
             <Button
@@ -441,8 +551,8 @@ export function Broadcasts({
               loading={!!cancelTarget && busyId === cancelTarget.id}
               onClick={async () => {
                 if (!cancelTarget) return;
-                await control(cancelTarget, "cancel");
-                setCancelTarget(null);
+                // Stay open on failure so the error isn't mistaken for a cancel.
+                if (await control(cancelTarget, "cancel")) setCancelTargetId(null);
               }}
             >
               {t("cancelBroadcast")}
@@ -460,7 +570,7 @@ export function Broadcasts({
           key={recipientsOf.id}
           botId={botId}
           broadcast={recipientsOf}
-          onClose={() => setRecipientsOf(null)}
+          onClose={() => setRecipientsOfId(null)}
           fmtDate={fmtDate}
           platformLabel={platformLabel}
         />
@@ -669,28 +779,44 @@ function RecipientsModal({
   const [total, setTotal] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [loading, startLoad] = useTransition();
+  const tErr = useTranslations("Errors");
+  // Only the latest request may write: a slow response for the previous filter or page
+  // must not render under the current one.
+  const reqSeq = useRef(0);
+  const broadcastId = broadcast.id;
 
   const load = useCallback(
     (status: BroadcastRecipientStatus | null, at: number) => {
+      const seq = ++reqSeq.current;
       startLoad(async () => {
-        const res = await listRecipientsAction(botId, broadcast.id, status, RECIPIENTS_PAGE, at);
-        if (res.ok) {
-          setRows(res.data.recipients);
-          setTotal(res.data.total);
-          setError(null);
-        } else {
-          setError(res.error);
+        try {
+          const res = await listRecipientsAction(botId, broadcastId, status, RECIPIENTS_PAGE, at);
+          if (seq !== reqSeq.current) return;
+          if (res.ok) {
+            setRows(res.data.recipients);
+            setTotal(res.data.total);
+            setError(null);
+          } else {
+            setError(res.error);
+          }
+        } catch {
+          if (seq === reqSeq.current) setError(tErr("actionFailed"));
         }
       });
     },
-    [botId, broadcast.id],
+    [botId, broadcastId, tErr],
   );
 
   useEffect(() => {
     load(filter, offset);
   }, [load, filter, offset]);
 
-  const errorLabel = (code: string) => (isKnown(KNOWN_ERROR_CODES, code) ? t(`errorCode.${code}`) : code);
+  const errorLabel = (code: string) => {
+    if (isKnown(KNOWN_ERROR_CODES, code)) return t(`errorCode.${code}`);
+    // The consumer records a non-2xx send as http_<status>, e.g. http_500.
+    const http = /^http_(\d{3})$/.exec(code);
+    return http ? t("errorCodeHttp", { status: http[1] }) : code;
+  };
 
   return (
     <Modal open onClose={onClose} title={t("recipientsTitle")} width={760}>
@@ -700,6 +826,7 @@ function RecipientsModal({
             key={s ?? "all"}
             type="button"
             aria-pressed={filter === s}
+            disabled={loading}
             onClick={() => {
               setFilter(s);
               setOffset(0);

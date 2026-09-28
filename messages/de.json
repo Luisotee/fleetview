@@ -455,6 +455,7 @@
     "composeTitle": "Neuer Broadcast",
     "composeHint": "Sende eine Nachricht, etwa ein Changelog oder eine Ankündigung, an jeden Chat, mit dem dieser Bot gesprochen hat.",
     "activeNotice": "Ein Broadcast ist bereits in der Warteschlange oder läuft. Pausiere oder brich ihn ab, bevor du einen neuen startest.",
+    "staleNotice": "Live-Fortschritt konnte nicht aktualisiert werden. Es wird der zuletzt bekannte Stand angezeigt.",
     "textPlaceholder": "Nachricht schreiben…",
     "footerNote": "Der Opt-out-Footer des Bots (Einstellungen › broadcast_footer) wird an jede Nachricht angehängt.",
     "audienceLabel": "Zielgruppe",
@@ -544,6 +545,7 @@
       "unknown_client": "Unbekannter WhatsApp-Client",
       "not_whitelisted": "Nicht auf der Whitelist"
     },
+    "errorCodeHttp": "HTTP-Fehler {status}",
     "colRecipient": "Empfänger",
     "colPlatform": "Plattform",
     "colStatus": "Status",

@@ -455,6 +455,7 @@
     "composeTitle": "Nueva difusión",
     "composeHint": "Envía un mensaje, como un changelog o un anuncio, a todos los chats con los que ha hablado este bot.",
     "activeNotice": "Ya hay una difusión en cola o en curso. Páusala o cancélala antes de iniciar otra.",
+    "staleNotice": "No se pudo actualizar el progreso en vivo. Se muestra el último estado conocido.",
     "textPlaceholder": "Escribe el mensaje…",
     "footerNote": "El pie de baja del bot (Ajustes › broadcast_footer) se añade a cada mensaje.",
     "audienceLabel": "Audiencia",
@@ -544,6 +545,7 @@
       "unknown_client": "Cliente de WhatsApp desconocido",
       "not_whitelisted": "Fuera de la lista blanca"
     },
+    "errorCodeHttp": "Error HTTP {status}",
     "colRecipient": "Destinatario",
     "colPlatform": "Plataforma",
     "colStatus": "Estado",

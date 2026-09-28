@@ -455,6 +455,7 @@
     "composeTitle": "Nova transmissão",
     "composeHint": "Envie uma mensagem, como um changelog ou um aviso, para todas as conversas com que este bot já falou.",
     "activeNotice": "Já existe uma transmissão na fila ou em andamento. Pause ou cancele antes de iniciar outra.",
+    "staleNotice": "Não foi possível atualizar o progresso ao vivo. Exibindo o último estado conhecido.",
     "textPlaceholder": "Escreva a mensagem…",
     "footerNote": "O rodapé de cancelamento do bot (Configurações › broadcast_footer) é adicionado a todas as mensagens.",
     "audienceLabel": "Público",
@@ -544,6 +545,7 @@
       "unknown_client": "Cliente WhatsApp desconhecido",
       "not_whitelisted": "Fora da lista de permissão"
     },
+    "errorCodeHttp": "Erro HTTP {status}",
     "colRecipient": "Destinatário",
     "colPlatform": "Plataforma",
     "colStatus": "Status",

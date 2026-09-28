@@ -286,11 +286,18 @@ export function previewBroadcast(
   conn: BotConnection,
   target: BroadcastTarget,
 ): Promise<BroadcastPreviewResponse> {
-  return botFetchJson(conn, "/admin/broadcasts/preview", BroadcastPreviewResponseSchema, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(target),
-  });
+  // Same work as create minus the insert (client probe + audience plan), so same budget.
+  return botFetchJson(
+    conn,
+    "/admin/broadcasts/preview",
+    BroadcastPreviewResponseSchema,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(target),
+    },
+    { timeoutMs: 20_000 },
+  );
 }
 
 /**

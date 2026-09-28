@@ -455,9 +455,10 @@
     "composeTitle": "Nuovo broadcast",
     "composeHint": "Invia un messaggio, come un changelog o un annuncio, a tutte le chat con cui questo bot ha parlato.",
     "activeNotice": "Un broadcast è già in coda o in esecuzione. Mettilo in pausa o annullalo prima di avviarne un altro.",
+    "staleNotice": "Impossibile aggiornare l'avanzamento in tempo reale. Viene mostrato l'ultimo stato noto.",
     "textPlaceholder": "Scrivi il messaggio…",
     "footerNote": "Il footer di disiscrizione del bot (Impostazioni › broadcast_footer) viene aggiunto a ogni messaggio.",
-    "audienceLabel": "Destinatari",
+    "audienceLabel": "Pubblico",
     "audience": {
       "private": "Chat private",
       "groups": "Gruppi",
@@ -544,6 +545,7 @@
       "unknown_client": "Client WhatsApp sconosciuto",
       "not_whitelisted": "Non in whitelist"
     },
+    "errorCodeHttp": "Errore HTTP {status}",
     "colRecipient": "Destinatario",
     "colPlatform": "Piattaforma",
     "colStatus": "Stato",
