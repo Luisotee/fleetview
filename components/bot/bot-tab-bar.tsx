@@ -36,11 +36,11 @@ export function BotTabBar({ botId, tabs }: { botId: string; tabs: TabDef[] }) {
               key={t.segment || "overview"}
               href={href}
               aria-current={active ? "page" : undefined}
-              className="flex flex-1 flex-col items-center justify-center gap-0.5 transition-colors"
+              className="flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 transition-colors"
               style={{ color: active ? "var(--fg-0)" : "var(--fg-3)" }}
             >
               <Icon name={t.icon} size={20} />
-              <span style={{ fontSize: 10, fontWeight: active ? 600 : 500, letterSpacing: 0.2 }}>
+              <span className="max-w-full truncate" style={{ fontSize: 10, fontWeight: active ? 600 : 500, letterSpacing: 0.2 }}>
                 {t.shortLabel ?? t.label}
               </span>
             </Link>

@@ -61,7 +61,7 @@ function joinUrl(baseUrl: string, path: string): string {
   return `${baseUrl.replace(/\/+$/, "")}${path}`;
 }
 
-async function extractDetail(res: Response): Promise<string> {
+export async function extractDetail(res: Response): Promise<string> {
   try {
     const body = await res.json();
     if (body && typeof body === "object" && "detail" in body) {

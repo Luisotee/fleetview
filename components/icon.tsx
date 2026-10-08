@@ -5,6 +5,7 @@ import {
   Bell,
   Boxes,
   Brain,
+  Bug,
   Building2,
   Check,
   CheckCircle2,
@@ -114,6 +115,7 @@ const LUCIDE: Record<string, LucideIcon> = {
   brain: Brain,
   building: Building2,
   fleet: Boxes,
+  bug: Bug,
   paperclip: Paperclip,
 };
 

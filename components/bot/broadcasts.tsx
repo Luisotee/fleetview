@@ -28,7 +28,7 @@ import type {
   BroadcastRecipientStatus,
   BroadcastStatus,
 } from "@/lib/bot-api";
-import { cn, newUuid, parseBotDate } from "@/lib/utils";
+import { cn, isKnown, newUuid, parseBotDate } from "@/lib/utils";
 
 /** Mirrors the bot's BroadcastCreateRequest.text max_length. */
 const MAX_TEXT = 3500;
@@ -68,10 +68,6 @@ const KNOWN_ERROR_CODES = [
   "unknown_client",
   "not_whitelisted",
 ] as const;
-
-function isKnown<T extends string>(known: readonly T[], value: string): value is T {
-  return (known as readonly string[]).includes(value);
-}
 
 const CONTROL_TOAST = {
   pause: "pausedToast",

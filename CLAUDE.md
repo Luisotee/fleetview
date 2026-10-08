@@ -135,7 +135,7 @@ data schemas.
   `getBotConnection` (decrypts the key — server only), `createBot`/`updateBot`
   (re-encrypts when a new key is supplied)/`deleteBot`, and `writeAudit`.
 - `lib/actions/*` are the `"use server"` entry points (bots, prompt, settings, kb,
-  conversations, broadcasts). Each validates input with Zod, calls `lib/bot-api`, writes an
+  conversations, broadcasts, bug-reports). Each validates input with Zod, calls `lib/bot-api`, writes an
   audit row, and `revalidatePath(...)`. Audit `meta` must never contain a key.
 
 ## Auth (Better Auth)
@@ -190,7 +190,7 @@ roles. Wiring:
   `invite/[token]` screens; root `app/layout.tsx` is a thin provider shell.
 - `app/(app)/page.tsx` — Fleet (force-dynamic). `app/(app)/bots/[botId]/layout.tsx`
   is the detail shell; tabs are nested routes (`page.tsx`, `connection/`,
-  `conversations/`, `broadcasts/`, `knowledge/`, `prompt/`, `settings/`). `app/(app)/members/` is
+  `conversations/`, `broadcasts/`, `bug-reports/`, `knowledge/`, `prompt/`, `settings/`). `app/(app)/members/` is
   the admin-only team page. The Connection tab only renders for bots with a Baileys
   WhatsApp channel (`hasBaileys`).
 - Broadcasts (`/admin/broadcasts/*`, ai-boilerplate `routes/broadcasts.py`): the
@@ -200,6 +200,13 @@ roles. Wiring:
   client-minted `idempotency_key` per confirm step, so a timed-out send is safe to
   retry; active broadcasts are polled via `getBroadcastAction` (the bot exempts
   that GET from rate limiting). Bot timestamps are naive UTC — use `parseBotDate`.
+- Bug reports (`/admin/bug-reports/*`, ai-boilerplate `routes/bug_reports.py`): source
+  and status are closed enums by contract; `category`/`client_id`/`conversation_type`/
+  `error_type` stay open. 404 on the list → "unsupported"; reopening answers 409 when
+  another open report already tracks the same error. `context` (last chat messages)
+  is `null` after the user's `/clean`. The Fleet card shows `open_bug_reports` from
+  `/admin/overview` (absent on older bots). Audit meta never carries the note or
+  context — they can quote the user's chat.
 - Next 16: route `params` is a **Promise** — `await` it. Pages doing live bot
   reads use `export const dynamic = "force-dynamic"`.
 - shadcn here is the **base-nova** style → built on **Base UI** (`@base-ui/react`),

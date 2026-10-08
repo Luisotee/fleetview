@@ -34,6 +34,7 @@
     "cardUsers": "Nutzer gesamt",
     "cardMessages": "Nachrichten gesamt",
     "cardKbDocs": "KB-Dokumente",
+    "openBugReports": "{count, plural, one {# offener Bug} other {# offene Bugs}}",
     "open": "öffnen",
     "connectBot": "Bot verbinden",
     "connectCardTitle": "Einen Bot verbinden",
@@ -126,6 +127,8 @@
     "conversationsShort": "Chats",
     "broadcasts": "Broadcasts",
     "broadcastsShort": "Senden",
+    "bugReports": "Fehlerberichte",
+    "bugReportsShort": "Bugs",
     "knowledge": "Wissensdatenbank",
     "knowledgeShort": "KB",
     "prompt": "Prompt",
@@ -555,5 +558,74 @@
     "pageRange": "{from}–{to} von {total}",
     "prev": "Zurück",
     "next": "Weiter"
+  },
+  "BugReports": {
+    "unsupportedTitle": "Dieser Bot unterstützt noch keine Fehlerberichte",
+    "unsupportedHint": "Sein Deployment ist älter als die Fehlerbericht-API. Aktualisiere den Bot, um diesen Tab zu aktivieren.",
+    "loadError": "Fehlerberichte konnten nicht geladen werden",
+    "loadMore": "Mehr laden",
+    "filterAll": "Alle",
+    "sourceLabel": "Quelle",
+    "emptyOpenTitle": "Keine offenen Fehlerberichte",
+    "emptyOpenHint": "Über den Bot eingereichte oder aus Modellfehlern, abgestürzten Chats und fehlgeschlagenen PDFs erfasste Berichte erscheinen hier.",
+    "emptyTitle": "Keine passenden Berichte",
+    "emptyHint": "Versuche einen anderen Status- oder Quellfilter.",
+    "status": {
+      "open": "Offen",
+      "resolved": "Gelöst",
+      "ignored": "Ignoriert"
+    },
+    "source": {
+      "user": "Nutzer",
+      "agent": "Agent",
+      "model_error": "Modellfehler",
+      "job_crash": "Chat-Absturz",
+      "pdf_failure": "PDF-Fehler"
+    },
+    "category": {
+      "user_request": "Nutzeranfrage",
+      "wrong_answer": "Falsche Antwort",
+      "user_complaint": "Nutzerbeschwerde",
+      "tool_failure": "Tool-Fehler",
+      "other": "Sonstiges"
+    },
+    "conversationType": {
+      "private": "Privatchat",
+      "group": "Gruppe"
+    },
+    "occurrences": "{count, plural, one {×# Vorkommen} other {×# Vorkommen}}",
+    "lastSeen": "Zuletzt gesehen {ago}",
+    "detailTitle": "Fehlerbericht",
+    "fieldReporter": "Melder",
+    "fieldChat": "Chat",
+    "fieldErrorType": "Fehlertyp",
+    "fieldModels": "Modelle",
+    "fieldJob": "Job",
+    "fieldDocument": "Dokument",
+    "fieldFirstSeen": "Erstmals gesehen",
+    "fieldLastSeen": "Zuletzt gesehen",
+    "fieldResolvedAt": "Gelöst",
+    "contextTitle": "Chat-Kontext",
+    "contextCleared": "Der Chat-Kontext wurde entfernt, weil der Nutzer seine Daten gelöscht hat.",
+    "contextEmpty": "Mit diesem Bericht wurden keine Nachrichten erfasst.",
+    "tracebackTitle": "Fehlerdetail",
+    "noteTitle": "Lösungsnotiz",
+    "notePlaceholder": "Was dagegen getan wurde (optional)",
+    "resolve": "Lösen",
+    "ignore": "Ignorieren",
+    "reopen": "Wieder öffnen",
+    "saveNote": "Notiz speichern",
+    "delete": "Löschen",
+    "confirmDelete": "Diesen Bericht endgültig löschen?",
+    "discardNote": "Nicht gespeicherte Notiz verwerfen?",
+    "keepEditing": "Weiter bearbeiten",
+    "discard": "Verwerfen",
+    "updatedToast": {
+      "open": "Bericht wieder geöffnet",
+      "resolved": "Bericht gelöst",
+      "ignored": "Bericht ignoriert"
+    },
+    "deletedToast": "Bericht gelöscht",
+    "conflict": "Ein anderer offener Bericht verfolgt diesen Fehler bereits. Löse oder ignoriere zuerst jenen."
   }
 }

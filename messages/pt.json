@@ -34,6 +34,7 @@
     "cardUsers": "Total de usuários",
     "cardMessages": "Total de mensagens",
     "cardKbDocs": "Docs da KB",
+    "openBugReports": "{count, plural, one {# bug aberto} other {# bugs abertos}}",
     "open": "abrir",
     "connectBot": "Conectar bot",
     "connectCardTitle": "Conectar um bot",
@@ -126,6 +127,8 @@
     "conversationsShort": "Chats",
     "broadcasts": "Transmissões",
     "broadcastsShort": "Enviar",
+    "bugReports": "Relatórios de bugs",
+    "bugReportsShort": "Bugs",
     "knowledge": "Base de conhecimento",
     "knowledgeShort": "KB",
     "prompt": "Prompt",
@@ -555,5 +558,74 @@
     "pageRange": "{from}–{to} de {total}",
     "prev": "Anterior",
     "next": "Próximo"
+  },
+  "BugReports": {
+    "unsupportedTitle": "Este bot ainda não suporta relatórios de bugs",
+    "unsupportedHint": "O deploy dele é anterior à API de relatórios de bugs. Atualize o bot para habilitar esta aba.",
+    "loadError": "Não foi possível carregar os relatórios de bugs",
+    "loadMore": "Carregar mais",
+    "filterAll": "Todos",
+    "sourceLabel": "Origem",
+    "emptyOpenTitle": "Nenhum relatório de bug aberto",
+    "emptyOpenHint": "Relatórios enviados pelo bot, ou capturados de erros do modelo, chats que travaram e PDFs com falha, aparecem aqui.",
+    "emptyTitle": "Nenhum relatório encontrado",
+    "emptyHint": "Tente outro filtro de status ou origem.",
+    "status": {
+      "open": "Aberto",
+      "resolved": "Resolvido",
+      "ignored": "Ignorado"
+    },
+    "source": {
+      "user": "Usuário",
+      "agent": "Agente",
+      "model_error": "Erro do modelo",
+      "job_crash": "Falha no chat",
+      "pdf_failure": "Falha no PDF"
+    },
+    "category": {
+      "user_request": "Pedido do usuário",
+      "wrong_answer": "Resposta errada",
+      "user_complaint": "Reclamação do usuário",
+      "tool_failure": "Falha de ferramenta",
+      "other": "Outro"
+    },
+    "conversationType": {
+      "private": "Chat privado",
+      "group": "Grupo"
+    },
+    "occurrences": "{count, plural, one {×# ocorrência} other {×# ocorrências}}",
+    "lastSeen": "Visto {ago}",
+    "detailTitle": "Relatório de bug",
+    "fieldReporter": "Relatado por",
+    "fieldChat": "Chat",
+    "fieldErrorType": "Tipo de erro",
+    "fieldModels": "Modelos",
+    "fieldJob": "Tarefa",
+    "fieldDocument": "Documento",
+    "fieldFirstSeen": "Primeira vez",
+    "fieldLastSeen": "Última vez",
+    "fieldResolvedAt": "Resolvido",
+    "contextTitle": "Contexto do chat",
+    "contextCleared": "O contexto do chat foi removido porque o usuário apagou seus dados.",
+    "contextEmpty": "Nenhuma mensagem foi capturada com este relatório.",
+    "tracebackTitle": "Detalhe do erro",
+    "noteTitle": "Nota de resolução",
+    "notePlaceholder": "O que foi feito a respeito (opcional)",
+    "resolve": "Resolver",
+    "ignore": "Ignorar",
+    "reopen": "Reabrir",
+    "saveNote": "Salvar nota",
+    "delete": "Excluir",
+    "confirmDelete": "Excluir este relatório definitivamente?",
+    "discardNote": "Descartar a nota não salva?",
+    "keepEditing": "Continuar editando",
+    "discard": "Descartar",
+    "updatedToast": {
+      "open": "Relatório reaberto",
+      "resolved": "Relatório resolvido",
+      "ignored": "Relatório ignorado"
+    },
+    "deletedToast": "Relatório excluído",
+    "conflict": "Outro relatório aberto já acompanha este erro. Resolva ou ignore aquele primeiro."
   }
 }

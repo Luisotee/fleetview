@@ -34,6 +34,7 @@
     "cardUsers": "Total users",
     "cardMessages": "Total messages",
     "cardKbDocs": "KB docs",
+    "openBugReports": "{count, plural, one {# open bug} other {# open bugs}}",
     "open": "open",
     "connectBot": "Connect bot",
     "connectCardTitle": "Connect a bot",
@@ -126,6 +127,8 @@
     "conversationsShort": "Chats",
     "broadcasts": "Broadcasts",
     "broadcastsShort": "Send",
+    "bugReports": "Bug reports",
+    "bugReportsShort": "Bugs",
     "knowledge": "Knowledge Base",
     "knowledgeShort": "KB",
     "prompt": "Prompt",
@@ -555,5 +558,74 @@
     "pageRange": "{from}–{to} of {total}",
     "prev": "Previous",
     "next": "Next"
+  },
+  "BugReports": {
+    "unsupportedTitle": "This bot doesn't support bug reports yet",
+    "unsupportedHint": "Its deployment predates the bug-report API. Update the bot to enable this tab.",
+    "loadError": "Couldn't load bug reports",
+    "loadMore": "Load more",
+    "filterAll": "All",
+    "sourceLabel": "Source",
+    "emptyOpenTitle": "No open bug reports",
+    "emptyOpenHint": "Reports filed through the bot, or captured from model errors, crashed chats and failed PDFs, show up here.",
+    "emptyTitle": "No bug reports match",
+    "emptyHint": "Try another status or source filter.",
+    "status": {
+      "open": "Open",
+      "resolved": "Resolved",
+      "ignored": "Ignored"
+    },
+    "source": {
+      "user": "User",
+      "agent": "Agent",
+      "model_error": "Model error",
+      "job_crash": "Chat crash",
+      "pdf_failure": "PDF failure"
+    },
+    "category": {
+      "user_request": "User request",
+      "wrong_answer": "Wrong answer",
+      "user_complaint": "User complaint",
+      "tool_failure": "Tool failure",
+      "other": "Other"
+    },
+    "conversationType": {
+      "private": "Private chat",
+      "group": "Group"
+    },
+    "occurrences": "{count, plural, one {×# occurrence} other {×# occurrences}}",
+    "lastSeen": "Last seen {ago}",
+    "detailTitle": "Bug report",
+    "fieldReporter": "Reporter",
+    "fieldChat": "Chat",
+    "fieldErrorType": "Error type",
+    "fieldModels": "Models",
+    "fieldJob": "Job",
+    "fieldDocument": "Document",
+    "fieldFirstSeen": "First seen",
+    "fieldLastSeen": "Last seen",
+    "fieldResolvedAt": "Resolved",
+    "contextTitle": "Chat context",
+    "contextCleared": "The chat context was removed because the user cleared their data.",
+    "contextEmpty": "No messages were captured with this report.",
+    "tracebackTitle": "Error detail",
+    "noteTitle": "Resolution note",
+    "notePlaceholder": "What was done about it (optional)",
+    "resolve": "Resolve",
+    "ignore": "Ignore",
+    "reopen": "Reopen",
+    "saveNote": "Save note",
+    "delete": "Delete",
+    "confirmDelete": "Delete this report for good?",
+    "discardNote": "Discard the unsaved note?",
+    "keepEditing": "Keep editing",
+    "discard": "Discard",
+    "updatedToast": {
+      "open": "Report reopened",
+      "resolved": "Report resolved",
+      "ignored": "Report ignored"
+    },
+    "deletedToast": "Report deleted",
+    "conflict": "Another open report already tracks this error. Resolve or ignore that one first."
   }
 }

@@ -34,6 +34,7 @@
     "cardUsers": "Utenti totali",
     "cardMessages": "Messaggi totali",
     "cardKbDocs": "Doc della KB",
+    "openBugReports": "{count, plural, one {# bug aperto} other {# bug aperti}}",
     "open": "apri",
     "connectBot": "Connetti bot",
     "connectCardTitle": "Connetti un bot",
@@ -126,6 +127,8 @@
     "conversationsShort": "Chat",
     "broadcasts": "Broadcast",
     "broadcastsShort": "Invia",
+    "bugReports": "Segnalazioni bug",
+    "bugReportsShort": "Bug",
     "knowledge": "Base di conoscenza",
     "knowledgeShort": "KB",
     "prompt": "Prompt",
@@ -555,5 +558,74 @@
     "pageRange": "{from}–{to} di {total}",
     "prev": "Precedente",
     "next": "Successivo"
+  },
+  "BugReports": {
+    "unsupportedTitle": "Questo bot non supporta ancora le segnalazioni di bug",
+    "unsupportedHint": "Il suo deployment è precedente all'API delle segnalazioni di bug. Aggiorna il bot per abilitare questa scheda.",
+    "loadError": "Impossibile caricare le segnalazioni di bug",
+    "loadMore": "Carica altro",
+    "filterAll": "Tutte",
+    "sourceLabel": "Origine",
+    "emptyOpenTitle": "Nessuna segnalazione di bug aperta",
+    "emptyOpenHint": "Le segnalazioni inviate tramite il bot, o acquisite da errori del modello, chat andate in crash e PDF falliti, compaiono qui.",
+    "emptyTitle": "Nessuna segnalazione corrispondente",
+    "emptyHint": "Prova un altro filtro di stato o origine.",
+    "status": {
+      "open": "Aperta",
+      "resolved": "Risolta",
+      "ignored": "Ignorata"
+    },
+    "source": {
+      "user": "Utente",
+      "agent": "Agente",
+      "model_error": "Errore del modello",
+      "job_crash": "Crash della chat",
+      "pdf_failure": "Errore PDF"
+    },
+    "category": {
+      "user_request": "Richiesta utente",
+      "wrong_answer": "Risposta errata",
+      "user_complaint": "Reclamo utente",
+      "tool_failure": "Errore dello strumento",
+      "other": "Altro"
+    },
+    "conversationType": {
+      "private": "Chat privata",
+      "group": "Gruppo"
+    },
+    "occurrences": "{count, plural, one {×# occorrenza} other {×# occorrenze}}",
+    "lastSeen": "Vista {ago}",
+    "detailTitle": "Segnalazione di bug",
+    "fieldReporter": "Segnalata da",
+    "fieldChat": "Chat",
+    "fieldErrorType": "Tipo di errore",
+    "fieldModels": "Modelli",
+    "fieldJob": "Job",
+    "fieldDocument": "Documento",
+    "fieldFirstSeen": "Prima volta",
+    "fieldLastSeen": "Ultima volta",
+    "fieldResolvedAt": "Risolta",
+    "contextTitle": "Contesto della chat",
+    "contextCleared": "Il contesto della chat è stato rimosso perché l'utente ha cancellato i propri dati.",
+    "contextEmpty": "Nessun messaggio è stato acquisito con questa segnalazione.",
+    "tracebackTitle": "Dettaglio errore",
+    "noteTitle": "Nota di risoluzione",
+    "notePlaceholder": "Cosa è stato fatto (facoltativo)",
+    "resolve": "Risolvi",
+    "ignore": "Ignora",
+    "reopen": "Riapri",
+    "saveNote": "Salva nota",
+    "delete": "Elimina",
+    "confirmDelete": "Eliminare definitivamente questa segnalazione?",
+    "discardNote": "Scartare la nota non salvata?",
+    "keepEditing": "Continua a modificare",
+    "discard": "Scarta",
+    "updatedToast": {
+      "open": "Segnalazione riaperta",
+      "resolved": "Segnalazione risolta",
+      "ignored": "Segnalazione ignorata"
+    },
+    "deletedToast": "Segnalazione eliminata",
+    "conflict": "Un'altra segnalazione aperta traccia già questo errore. Risolvi o ignora prima quella."
   }
 }

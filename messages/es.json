@@ -34,6 +34,7 @@
     "cardUsers": "Usuarios totales",
     "cardMessages": "Mensajes totales",
     "cardKbDocs": "Docs de KB",
+    "openBugReports": "{count, plural, one {# error abierto} other {# errores abiertos}}",
     "open": "abrir",
     "connectBot": "Conectar bot",
     "connectCardTitle": "Conectar un bot",
@@ -126,6 +127,8 @@
     "conversationsShort": "Chats",
     "broadcasts": "Difusiones",
     "broadcastsShort": "Enviar",
+    "bugReports": "Informes de errores",
+    "bugReportsShort": "Bugs",
     "knowledge": "Base de conocimiento",
     "knowledgeShort": "KB",
     "prompt": "Prompt",
@@ -555,5 +558,74 @@
     "pageRange": "{from}–{to} de {total}",
     "prev": "Anterior",
     "next": "Siguiente"
+  },
+  "BugReports": {
+    "unsupportedTitle": "Este bot aún no admite informes de errores",
+    "unsupportedHint": "Su despliegue es anterior a la API de informes de errores. Actualiza el bot para habilitar esta pestaña.",
+    "loadError": "No se pudieron cargar los informes de errores",
+    "loadMore": "Cargar más",
+    "filterAll": "Todos",
+    "sourceLabel": "Origen",
+    "emptyOpenTitle": "Sin informes de errores abiertos",
+    "emptyOpenHint": "Los informes enviados desde el bot, o capturados por errores del modelo, chats caídos y PDF fallidos, aparecen aquí.",
+    "emptyTitle": "Ningún informe coincide",
+    "emptyHint": "Prueba con otro filtro de estado u origen.",
+    "status": {
+      "open": "Abierto",
+      "resolved": "Resuelto",
+      "ignored": "Ignorado"
+    },
+    "source": {
+      "user": "Usuario",
+      "agent": "Agente",
+      "model_error": "Error del modelo",
+      "job_crash": "Caída del chat",
+      "pdf_failure": "Fallo de PDF"
+    },
+    "category": {
+      "user_request": "Solicitud del usuario",
+      "wrong_answer": "Respuesta incorrecta",
+      "user_complaint": "Queja del usuario",
+      "tool_failure": "Fallo de herramienta",
+      "other": "Otro"
+    },
+    "conversationType": {
+      "private": "Chat privado",
+      "group": "Grupo"
+    },
+    "occurrences": "{count, plural, one {×# ocurrencia} other {×# ocurrencias}}",
+    "lastSeen": "Visto {ago}",
+    "detailTitle": "Informe de error",
+    "fieldReporter": "Reportado por",
+    "fieldChat": "Chat",
+    "fieldErrorType": "Tipo de error",
+    "fieldModels": "Modelos",
+    "fieldJob": "Tarea",
+    "fieldDocument": "Documento",
+    "fieldFirstSeen": "Primera vez",
+    "fieldLastSeen": "Última vez",
+    "fieldResolvedAt": "Resuelto",
+    "contextTitle": "Contexto del chat",
+    "contextCleared": "El contexto del chat se eliminó porque el usuario borró sus datos.",
+    "contextEmpty": "No se capturaron mensajes con este informe.",
+    "tracebackTitle": "Detalle del error",
+    "noteTitle": "Nota de resolución",
+    "notePlaceholder": "Qué se hizo al respecto (opcional)",
+    "resolve": "Resolver",
+    "ignore": "Ignorar",
+    "reopen": "Reabrir",
+    "saveNote": "Guardar nota",
+    "delete": "Eliminar",
+    "confirmDelete": "¿Eliminar este informe definitivamente?",
+    "discardNote": "¿Descartar la nota sin guardar?",
+    "keepEditing": "Seguir editando",
+    "discard": "Descartar",
+    "updatedToast": {
+      "open": "Informe reabierto",
+      "resolved": "Informe resuelto",
+      "ignored": "Informe ignorado"
+    },
+    "deletedToast": "Informe eliminado",
+    "conflict": "Otro informe abierto ya sigue este error. Resuelve o ignora primero ese."
   }
 }
