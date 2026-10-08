@@ -4,8 +4,9 @@ import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { ChatBubble, fmtTime } from "@/components/bot/chat-bubble";
 import { Icon } from "@/components/icon";
-import { BotAvatar, ChannelPill, EmptyState } from "@/components/primitives";
+import { ChannelPill, EmptyState } from "@/components/primitives";
 import { loadMessagesAction, loadUsersAction } from "@/lib/actions/conversations";
 import type { Message, UserSummary, UsersResponse } from "@/lib/bot-api";
 import { cn } from "@/lib/utils";
@@ -44,16 +45,6 @@ function useAddress() {
   );
 }
 
-function fmtTime(iso: string | null, locale: string): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const now = new Date();
-  const sameDay = d.toDateString() === now.toDateString();
-  if (sameDay) return d.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
-  return d.toLocaleDateString(locale, { month: "short", day: "numeric" });
-}
-
 function ConvTypeBadge({ type }: { type: "private" | "group" }) {
   const t = useTranslations("Conversations");
   if (type === "group") {
@@ -73,40 +64,6 @@ function ConvTypeBadge({ type }: { type: "private" | "group" }) {
     >
       <Icon name="user" size={10} /> {t("typePrivate")}
     </span>
-  );
-}
-
-function Bubble({ msg, botName, botColor, isGroup }: { msg: Message; botName: string; botColor: string; isGroup: boolean }) {
-  const isBot = msg.role === "assistant";
-  const t = useTranslations("Conversations");
-  const locale = useLocale();
-  return (
-    <div className={`flex gap-3 ${isBot ? "flex-row-reverse" : ""}`}>
-      {isBot && <BotAvatar name={botName} color={botColor} size={28} />}
-      <div className="max-w-[78%]">
-        <div className={`mb-1 text-[10.5px] uppercase tracking-wider text-[var(--fg-3)] ${isBot ? "text-right" : ""}`}>
-          {isBot ? (
-            botName
-          ) : isGroup && msg.sender_name ? (
-            <span className="font-semibold normal-case text-[var(--fg-2)]">{msg.sender_name}</span>
-          ) : (
-            t("user")
-          )}
-          {" · "}
-          <span className="font-mono normal-case">{fmtTime(msg.timestamp, locale)}</span>
-        </div>
-        <div
-          className={`bubble whitespace-pre-wrap rounded-xl px-4 py-2.5 text-[13px] ${isBot ? "rounded-tr-sm" : "rounded-tl-sm"}`}
-          style={
-            isBot
-              ? { background: "rgba(91,140,255,0.06)", border: "1px solid rgba(91,140,255,0.18)", color: "var(--fg-0)" }
-              : { background: "var(--bg-2)", border: "1px solid var(--line)", color: "var(--fg-0)" }
-          }
-        >
-          {msg.content}
-        </div>
-      </div>
-    </div>
   );
 }
 
@@ -356,7 +313,16 @@ export function Conversations({
               </div>
             )}
             {msgs.map((m, i) => (
-              <Bubble key={`${m.timestamp}-${i}`} msg={m} botName={botName} botColor={botColor} isGroup={!!isGroup} />
+              <ChatBubble
+                key={`${m.timestamp}-${i}`}
+                role={m.role}
+                content={m.content}
+                senderName={m.sender_name}
+                timestamp={m.timestamp}
+                botName={botName}
+                botColor={botColor}
+                isGroup={!!isGroup}
+              />
             ))}
           </div>
 

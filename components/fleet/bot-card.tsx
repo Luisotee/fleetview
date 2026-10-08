@@ -67,6 +67,16 @@ export async function BotCard({ view, index = 0 }: { view: FleetBotView; index?:
           {bot.channels.map((c) => (
             <ChannelPill key={c} channel={c} />
           ))}
+          {/* Plain span, not a link: the whole card is already a <Link>. */}
+          {!!overview?.open_bug_reports && (
+            <span
+              className="ml-auto inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium"
+              style={{ background: "rgba(245,180,84,0.10)", color: "#fcd34d", border: "1px solid rgba(245,180,84,0.25)" }}
+            >
+              <Icon name="bug" size={11} />
+              {t("openBugReports", { count: overview.open_bug_reports })}
+            </span>
+          )}
         </div>
 
         <div className="mt-5 grid grid-cols-3 gap-3">

@@ -35,6 +35,8 @@ export const OverviewSchema = z.object({
   users: z.number(),
   messages: z.number(),
   knowledge_base_documents: z.number(),
+  // Added with bug reports; bots that predate them omit it (missing, not zero).
+  open_bug_reports: z.number().optional(),
 });
 export type Overview = z.infer<typeof OverviewSchema>;
 
@@ -327,3 +329,62 @@ export const BroadcastRecipientsResponseSchema = z.object({
   offset: z.number(),
 });
 export type BroadcastRecipientsResponse = z.infer<typeof BroadcastRecipientsResponseSchema>;
+
+// ── Bug reports ──────────────────────────────────────────────────────────────
+// /admin/bug-reports/* (ai-boilerplate routes/bug_reports.py). source and status
+// are closed by contract; category, client_id, conversation_type and error_type
+// stay open strings. Timestamps are naive UTC — see parseBotDate.
+export const BugReportSourceSchema = z.enum(["user", "agent", "model_error", "job_crash", "pdf_failure"]);
+export type BugReportSource = z.infer<typeof BugReportSourceSchema>;
+
+export const BugReportStatusSchema = z.enum(["open", "resolved", "ignored"]);
+export type BugReportStatus = z.infer<typeof BugReportStatusSchema>;
+
+export const BugReportSummarySchema = z.object({
+  id: z.string(),
+  source: BugReportSourceSchema,
+  status: BugReportStatusSchema,
+  category: z.string().nullable(),
+  title: z.string(),
+  whatsapp_jid: z.string().nullable(),
+  user_name: z.string().nullable(),
+  client_id: z.string().nullable(),
+  conversation_type: z.string().nullable(),
+  error_type: z.string().nullable(),
+  occurrences: z.number(),
+  created_at: z.string(),
+  last_seen_at: z.string(),
+  resolved_at: z.string().nullable(),
+});
+export type BugReportSummary = z.infer<typeof BugReportSummarySchema>;
+
+export const BugReportContextMessageSchema = z.object({
+  role: z.string(),
+  sender: z.string().nullable(),
+  content: z.string(),
+  at: z.string().nullable(),
+});
+export type BugReportContextMessage = z.infer<typeof BugReportContextMessageSchema>;
+
+// GET/PATCH /admin/bug-reports/{id}. context is null after the user ran /clean.
+export const BugReportDetailSchema = BugReportSummarySchema.extend({
+  description: z.string(),
+  job_id: z.string().nullable(),
+  document_id: z.string().nullable(),
+  models: z.string().nullable(),
+  error_detail: z.string().nullable(),
+  context: z.array(BugReportContextMessageSchema).nullable(),
+  resolution_note: z.string().nullable(),
+});
+export type BugReportDetail = z.infer<typeof BugReportDetailSchema>;
+
+// GET /admin/bug-reports?status&source&limit&offset. counts_by_status follows the
+// source filter but not the status filter.
+export const BugReportsResponseSchema = z.object({
+  reports: z.array(BugReportSummarySchema),
+  total: z.number(),
+  limit: z.number(),
+  offset: z.number(),
+  counts_by_status: z.object({ open: z.number(), resolved: z.number(), ignored: z.number() }),
+});
+export type BugReportsResponse = z.infer<typeof BugReportsResponseSchema>;

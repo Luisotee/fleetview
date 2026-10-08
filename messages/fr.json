@@ -34,6 +34,7 @@
     "cardUsers": "Total des utilisateurs",
     "cardMessages": "Total des messages",
     "cardKbDocs": "Docs de la KB",
+    "openBugReports": "{count, plural, one {# bug ouvert} other {# bugs ouverts}}",
     "open": "ouvrir",
     "connectBot": "Connecter un bot",
     "connectCardTitle": "Connecter un bot",
@@ -126,6 +127,8 @@
     "conversationsShort": "Chats",
     "broadcasts": "Diffusions",
     "broadcastsShort": "Envoi",
+    "bugReports": "Rapports de bugs",
+    "bugReportsShort": "Bugs",
     "knowledge": "Base de connaissances",
     "knowledgeShort": "KB",
     "prompt": "Prompt",
@@ -555,5 +558,71 @@
     "pageRange": "{from}–{to} sur {total}",
     "prev": "Précédent",
     "next": "Suivant"
+  },
+  "BugReports": {
+    "unsupportedTitle": "Ce bot ne prend pas encore en charge les rapports de bugs",
+    "unsupportedHint": "Son déploiement est antérieur à l'API de rapports de bugs. Mettez le bot à jour pour activer cet onglet.",
+    "loadError": "Impossible de charger les rapports de bugs",
+    "loadMore": "Charger plus",
+    "filterAll": "Tous",
+    "sourceLabel": "Source",
+    "emptyOpenTitle": "Aucun rapport de bug ouvert",
+    "emptyOpenHint": "Les rapports déposés via le bot, ou capturés lors d'erreurs du modèle, de chats plantés et de PDF en échec, apparaissent ici.",
+    "emptyTitle": "Aucun rapport correspondant",
+    "emptyHint": "Essayez un autre filtre de statut ou de source.",
+    "status": {
+      "open": "Ouvert",
+      "resolved": "Résolu",
+      "ignored": "Ignoré"
+    },
+    "source": {
+      "user": "Utilisateur",
+      "agent": "Agent",
+      "model_error": "Erreur du modèle",
+      "job_crash": "Plantage du chat",
+      "pdf_failure": "Échec du PDF"
+    },
+    "category": {
+      "user_request": "Demande utilisateur",
+      "wrong_answer": "Mauvaise réponse",
+      "user_complaint": "Plainte utilisateur",
+      "tool_failure": "Échec d'outil",
+      "other": "Autre"
+    },
+    "conversationType": {
+      "private": "Chat privé",
+      "group": "Groupe"
+    },
+    "occurrences": "{count, plural, one {×# occurrence} other {×# occurrences}}",
+    "lastSeen": "Vu {ago}",
+    "detailTitle": "Rapport de bug",
+    "fieldReporter": "Signalé par",
+    "fieldChat": "Chat",
+    "fieldErrorType": "Type d'erreur",
+    "fieldModels": "Modèles",
+    "fieldJob": "Tâche",
+    "fieldDocument": "Document",
+    "fieldFirstSeen": "Première fois",
+    "fieldLastSeen": "Dernière fois",
+    "fieldResolvedAt": "Résolu",
+    "contextTitle": "Contexte du chat",
+    "contextCleared": "Le contexte du chat a été supprimé car l'utilisateur a effacé ses données.",
+    "contextEmpty": "Aucun message n'a été capturé avec ce rapport.",
+    "tracebackTitle": "Détail de l'erreur",
+    "noteTitle": "Note de résolution",
+    "notePlaceholder": "Ce qui a été fait (facultatif)",
+    "resolve": "Résoudre",
+    "ignore": "Ignorer",
+    "reopen": "Rouvrir",
+    "saveNote": "Enregistrer la note",
+    "delete": "Supprimer",
+    "confirmDelete": "Supprimer définitivement ce rapport ?",
+    "updatedToast": {
+      "open": "Rapport rouvert",
+      "resolved": "Rapport résolu",
+      "ignored": "Rapport ignoré"
+    },
+    "deletedToast": "Rapport supprimé",
+    "conflict": "Un autre rapport ouvert suit déjà cette erreur. Résolvez ou ignorez d'abord celui-ci."
   }
 }

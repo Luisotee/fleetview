@@ -2,13 +2,15 @@ import "server-only";
 
 import { cache } from "react";
 
-import { type BotConnection, botFetch, botFetchJson } from "./client";
+import { BotApiError, type BotConnection, botFetch, botFetchJson, extractDetail } from "./client";
 import {
   BroadcastPlatformsResponseSchema,
   BroadcastPreviewResponseSchema,
   BroadcastRecipientsResponseSchema,
   BroadcastSchema,
   BroadcastsResponseSchema,
+  BugReportDetailSchema,
+  BugReportsResponseSchema,
   HealthRawSchema,
   KbBatchUploadResponseSchema,
   KbDeleteResponseSchema,
@@ -29,6 +31,10 @@ import {
   type BroadcastRecipientStatus,
   type BroadcastRecipientsResponse,
   type BroadcastsResponse,
+  type BugReportDetail,
+  type BugReportSource,
+  type BugReportStatus,
+  type BugReportsResponse,
   type HealthRaw,
   type KbBatchUploadResponse,
   type KbDeleteResponse,
@@ -361,4 +367,43 @@ export function controlBroadcast(
   return botFetchJson(conn, `/admin/broadcasts/${encodeURIComponent(id)}/${action}`, BroadcastSchema, {
     method: "POST",
   });
+}
+
+// ── Bug reports ──────────────────────────────────────────────────────────────
+// A bot that predates bug reports answers 404 on all of these; callers treat that
+// as "unsupported" rather than an error.
+
+export function listBugReports(
+  conn: BotConnection,
+  params: { status?: BugReportStatus; source?: BugReportSource; limit?: number; offset?: number } = {},
+): Promise<BugReportsResponse> {
+  return botFetchJson(conn, "/admin/bug-reports", BugReportsResponseSchema, {}, {
+    query: { status: params.status, source: params.source, limit: params.limit, offset: params.offset },
+  });
+}
+
+export function getBugReport(conn: BotConnection, id: string): Promise<BugReportDetail> {
+  return botFetchJson(conn, `/admin/bug-reports/${encodeURIComponent(id)}`, BugReportDetailSchema);
+}
+
+/**
+ * Triage a report. `resolution_note` omitted = unchanged, `null` = cleared. The bot
+ * answers 409 when reopening while another open report already tracks the same error.
+ */
+export function updateBugReport(
+  conn: BotConnection,
+  id: string,
+  body: { status: BugReportStatus; resolution_note?: string | null },
+): Promise<BugReportDetail> {
+  return botFetchJson(conn, `/admin/bug-reports/${encodeURIComponent(id)}`, BugReportDetailSchema, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+/** 204 with no body, so there is nothing to validate. */
+export async function deleteBugReport(conn: BotConnection, id: string): Promise<void> {
+  const res = await botFetch(conn, `/admin/bug-reports/${encodeURIComponent(id)}`, { method: "DELETE" });
+  if (!res.ok) throw new BotApiError(res.status, await extractDetail(res));
 }
