@@ -617,6 +617,9 @@
     "saveNote": "Enregistrer la note",
     "delete": "Supprimer",
     "confirmDelete": "Supprimer définitivement ce rapport ?",
+    "discardNote": "Abandonner la note non enregistrée ?",
+    "keepEditing": "Continuer la modification",
+    "discard": "Abandonner",
     "updatedToast": {
       "open": "Rapport rouvert",
       "resolved": "Rapport résolu",

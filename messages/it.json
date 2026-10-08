@@ -617,6 +617,9 @@
     "saveNote": "Salva nota",
     "delete": "Elimina",
     "confirmDelete": "Eliminare definitivamente questa segnalazione?",
+    "discardNote": "Scartare la nota non salvata?",
+    "keepEditing": "Continua a modificare",
+    "discard": "Scarta",
     "updatedToast": {
       "open": "Segnalazione riaperta",
       "resolved": "Segnalazione risolta",

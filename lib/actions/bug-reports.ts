@@ -1,11 +1,11 @@
 "use server";
 
 import { getTranslations } from "next-intl/server";
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { getBotConnectionOr404 } from "./_shared";
 import {
+  BUG_REPORT_NOTE_MAX,
   BugReportSourceSchema,
   BugReportStatusSchema,
   deleteBugReport,
@@ -19,9 +19,6 @@ import {
 import { getCurrentUser } from "@/lib/current-user";
 import { writeAudit } from "@/lib/registry";
 
-/** Mirrors the bot's BugReportUpdateRequest.resolution_note max_length. */
-const MAX_NOTE = 4000;
-
 const ListSchema = z.object({
   status: BugReportStatusSchema.nullable(),
   source: BugReportSourceSchema.nullable(),
@@ -32,7 +29,7 @@ const ListSchema = z.object({
 const UpdateSchema = z.object({
   status: BugReportStatusSchema,
   // Omitted = leave the note alone; null = clear it.
-  resolutionNote: z.string().max(MAX_NOTE).nullable().optional(),
+  resolutionNote: z.string().max(BUG_REPORT_NOTE_MAX).nullable().optional(),
 });
 
 export type BugReportsResult = { ok: true; data: BugReportsResponse } | { ok: false; error: string };
@@ -44,11 +41,10 @@ async function invalidInput(): Promise<{ ok: false; error: string }> {
   return { ok: false, error: t("invalidInput") };
 }
 
-function revalidate(botId: string) {
-  revalidatePath(`/bots/${botId}/bug-reports`);
-  // The Fleet card shows each bot's open count.
-  revalidatePath("/");
-}
+// Unlike the other actions, these mutations don't revalidatePath: the tab patches its
+// own state from the response (a revalidate would re-fetch the list only to discard
+// it), and the Fleet page is force-dynamic with no client router cache, so it re-reads
+// the open counts on every visit anyway.
 
 export async function updateBugReportAction(
   botId: string,
@@ -72,7 +68,6 @@ export async function updateBugReportAction(
       action: "bug-report.update",
       meta: { reportId, status, noteChanged: resolutionNote !== undefined },
     });
-    revalidate(botId);
     return { ok: true, report };
   } catch (err) {
     const failure = toFailure(err);
@@ -91,7 +86,6 @@ export async function deleteBugReportAction(botId: string, reportId: string): Pr
     await deleteBugReport(conn, reportId);
     const user = await getCurrentUser();
     await writeAudit({ botId, actor: user.email, action: "bug-report.delete", meta: { reportId } });
-    revalidate(botId);
     return { ok: true };
   } catch (err) {
     return { ok: false, error: toFailure(err).message };

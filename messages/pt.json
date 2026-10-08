@@ -617,6 +617,9 @@
     "saveNote": "Salvar nota",
     "delete": "Excluir",
     "confirmDelete": "Excluir este relatório definitivamente?",
+    "discardNote": "Descartar a nota não salva?",
+    "keepEditing": "Continuar editando",
+    "discard": "Descartar",
     "updatedToast": {
       "open": "Relatório reaberto",
       "resolved": "Relatório resolvido",

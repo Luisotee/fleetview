@@ -15,6 +15,7 @@ import {
   listBugReportsAction,
   updateBugReportAction,
 } from "@/lib/actions/bug-reports";
+import { BroadcastPlatformSchema, BUG_REPORT_NOTE_MAX } from "@/lib/bot-api/schemas";
 import type {
   BugReportDetail,
   BugReportSource,
@@ -22,10 +23,10 @@ import type {
   BugReportSummary,
   BugReportsResponse,
 } from "@/lib/bot-api";
-import { cn, parseBotDate } from "@/lib/utils";
+import { cn, isKnown, parseBotDate } from "@/lib/utils";
 
-/** Mirrors the bot's BugReportUpdateRequest.resolution_note max_length. */
-const MAX_NOTE = 4000;
+/** The bot's max `limit` on GET /admin/bug-reports. */
+const MAX_LIMIT = 200;
 
 const STATUSES: BugReportStatus[] = ["open", "resolved", "ignored"];
 const SOURCES: BugReportSource[] = ["user", "agent", "model_error", "job_crash", "pdf_failure"];
@@ -46,12 +47,7 @@ const SOURCE_TONE: Record<BugReportSource, Tone> = {
 
 /** Categories the bot documents; anything else is shown raw so a new one can't break the page. */
 const KNOWN_CATEGORIES = ["user_request", "wrong_answer", "user_complaint", "tool_failure", "other"] as const;
-const KNOWN_PLATFORMS = ["baileys", "cloud", "telegram"] as const;
 const KNOWN_CONVERSATION_TYPES = ["private", "group"] as const;
-
-function isKnown<T extends string>(known: readonly T[], value: string): value is T {
-  return (known as readonly string[]).includes(value);
-}
 
 /** The reference the bot gives the user ("#1a2b3c4d"): the first 8 hex chars of the id. */
 function shortRef(id: string): string {
@@ -65,6 +61,27 @@ function appendNew(items: BugReportSummary[], page: BugReportSummary[]): BugRepo
   const ids = new Set(items.map((r) => r.id));
   return [...items, ...page.filter((r) => !ids.has(r.id))];
 }
+
+const seenAt = (r: BugReportSummary) => parseBotDate(r.last_seen_at).getTime();
+
+/**
+ * Put a report back into the loaded list in the bot's order (last seen, newest first).
+ * Returns null when it sorts after the last loaded row while more pages exist: it
+ * belongs to a page that isn't loaded, and "Load more" will bring it.
+ */
+function insertSorted(items: BugReportSummary[], r: BugReportSummary, hasMore: boolean): BugReportSummary[] | null {
+  const at = items.findIndex((x) => seenAt(x) < seenAt(r));
+  if (at === -1) return hasMore ? null : [...items, r];
+  return [...items.slice(0, at), r, ...items.slice(at)];
+}
+
+/** One list request: a snapshot from offset 0 (replaces the list) or a later page (appends). */
+type ListRequest = {
+  status: BugReportStatus | null;
+  source: BugReportSource | null;
+  limit: number;
+  offset: number;
+};
 
 export function BugReports({
   botId,
@@ -96,71 +113,119 @@ export function BugReports({
   const [loading, startLoad] = useTransition();
   const [loadingMore, startLoadMore] = useTransition();
   // Only the latest request may write: a slow response for the previous filter must
-  // not render under the current one.
+  // not render under the current one, nor undo a triage made while it was in flight.
   const reqSeq = useRef(0);
+  const pending = useRef<ListRequest | null>(null);
+  // Mutation callbacks run after an await, so they read the list through refs rather
+  // than the (possibly stale) render they were created in.
+  const itemsRef = useRef(items);
+  const totalRef = useRef(total);
+  const statusRef = useRef(status);
+  useEffect(() => {
+    itemsRef.current = items;
+    totalRef.current = total;
+    statusRef.current = status;
+  }, [items, total, status]);
 
   const fmtDate = (iso: string | null) =>
     iso ? f.dateTime(parseBotDate(iso), { dateStyle: "medium", timeStyle: "short" }) : "—";
   const fmtAgo = (iso: string) => f.relativeTime(parseBotDate(iso));
 
   const load = useCallback(
-    (nextStatus: BugReportStatus | null, nextSource: BugReportSource | null, offset: number) => {
+    (req: ListRequest, more = false) => {
       const seq = ++reqSeq.current;
-      const run = offset === 0 ? startLoad : startLoadMore;
-      run(async () => {
+      pending.current = req;
+      (more ? startLoadMore : startLoad)(async () => {
         try {
-          const res = await listBugReportsAction(botId, {
-            status: nextStatus,
-            source: nextSource,
-            limit: pageSize,
-            offset,
-          });
+          const res = await listBugReportsAction(botId, req);
           if (seq !== reqSeq.current) return;
+          pending.current = null;
           if (!res.ok) {
-            if (offset === 0) setError(res.error);
-            else toast.error(res.error);
+            if (more) toast.error(res.error);
+            else setError(res.error);
             return;
           }
-          setItems((cur) => (offset === 0 ? res.data.reports : appendNew(cur, res.data.reports)));
+          setItems((cur) => (req.offset === 0 ? res.data.reports : appendNew(cur, res.data.reports)));
           setTotal(res.data.total);
           setCounts(res.data.counts_by_status);
           setError(null);
         } catch {
-          if (seq === reqSeq.current) toast.error(tErr("actionFailed"));
+          if (seq !== reqSeq.current) return;
+          pending.current = null;
+          toast.error(tErr("actionFailed"));
         }
       });
     },
-    [botId, pageSize, tErr],
+    [botId, tErr],
   );
+
+  /** Re-read the first `rows` rows in one query (capped at the bot's max limit). */
+  const snapshot = (st: BugReportStatus | null, src: BugReportSource | null, rows: number, more = false) =>
+    load({ status: st, source: src, limit: Math.min(Math.max(rows, pageSize), MAX_LIMIT), offset: 0 }, more);
 
   const pickStatus = (s: BugReportStatus | null) => {
     setStatus(s);
-    load(s, source, 0);
+    snapshot(s, source, pageSize);
   };
   const pickSource = (s: BugReportSource | null) => {
     setSource(s);
-    load(status, s, 0);
+    snapshot(status, s, pageSize);
+  };
+  const refresh = () => snapshot(status, source, items.length);
+
+  /**
+   * The API pages by offset over a list ordered by last_seen_at, which shifts whenever a
+   * report recurs or leaves the filter elsewhere, so offset pages can skip rows. Re-read
+   * everything loaded so far plus a page as one consistent query instead; only past the
+   * bot's max limit fall back to offset paging (and its skip risk — there's no cursor).
+   */
+  const loadMore = () => {
+    const rows = items.length + pageSize;
+    if (rows <= MAX_LIMIT) snapshot(status, source, rows, true);
+    else load({ status, source, limit: pageSize, offset: items.length }, true);
   };
 
-  /** A triage changed one report: patch it in place, or drop it if it left the filter. */
-  const onUpdated = (next: BugReportDetail) => {
-    const prev = items.find((r) => r.id === next.id);
-    if (prev && prev.status !== next.status) {
-      setCounts((c) => ({ ...c, [prev.status]: c[prev.status] - 1, [next.status]: c[next.status] + 1 }));
+  /**
+   * A mutation landed: a list request still in flight was read before it and would
+   * overwrite it. Drop that response; if it was a filter change / refresh, re-issue it
+   * so the chosen filter still gets data (a dropped "Load more" can just be clicked again).
+   */
+  const supersedeInFlight = () => {
+    const req = pending.current;
+    reqSeq.current += 1;
+    pending.current = null;
+    if (req && req.offset === 0) load(req);
+  };
+
+  /** A triage changed one report: patch the counts and its row from the pre-change status. */
+  const onUpdated = (prevStatus: BugReportStatus, next: BugReportDetail) => {
+    supersedeInFlight();
+    if (prevStatus !== next.status) {
+      setCounts((c) => ({ ...c, [prevStatus]: c[prevStatus] - 1, [next.status]: c[next.status] + 1 }));
     }
-    if (status && next.status !== status) {
-      setItems((cur) => cur.filter((r) => r.id !== next.id));
+    const cur = itemsRef.current;
+    const inList = cur.some((r) => r.id === next.id);
+    const matches = !statusRef.current || next.status === statusRef.current;
+    if (inList && !matches) {
+      setItems(cur.filter((r) => r.id !== next.id));
       setTotal((n) => n - 1);
-    } else {
-      setItems((cur) => cur.map((r) => (r.id === next.id ? next : r)));
+    } else if (inList) {
+      setItems(cur.map((r) => (r.id === next.id ? next : r)));
+    } else if (matches) {
+      // Left the filter and came back (e.g. reopened, then resolved again).
+      const inserted = insertSorted(cur, next, cur.length < totalRef.current);
+      if (inserted) setItems(inserted);
+      setTotal((n) => n + 1);
     }
   };
 
-  const onDeleted = (id: string) => {
-    const prev = items.find((r) => r.id === id);
-    if (prev) setCounts((c) => ({ ...c, [prev.status]: c[prev.status] - 1 }));
-    setItems((cur) => cur.filter((r) => r.id !== id));
-    setTotal((n) => n - 1);
+  const onDeleted = (id: string, prevStatus: BugReportStatus) => {
+    supersedeInFlight();
+    setCounts((c) => ({ ...c, [prevStatus]: c[prevStatus] - 1 }));
+    if (itemsRef.current.some((r) => r.id === id)) {
+      setItems(itemsRef.current.filter((r) => r.id !== id));
+      setTotal((n) => n - 1);
+    }
     setDetailId(null);
   };
 
@@ -189,7 +254,7 @@ export function BugReports({
               size="xs"
               icon="refresh"
               disabled={loading}
-              onClick={() => load(status, source, 0)}
+              onClick={refresh}
             >
               {common("refresh")}
             </Button>
@@ -233,7 +298,7 @@ export function BugReports({
               size="sm"
               loading={loadingMore}
               disabled={loading}
-              onClick={() => load(status, source, items.length)}
+              onClick={loadMore}
             >
               {t("loadMore")}
             </Button>
@@ -296,7 +361,7 @@ function useLabels() {
   const tb = useTranslations("Broadcasts");
   return {
     category: (c: string) => (isKnown(KNOWN_CATEGORIES, c) ? t(`category.${c}`) : c),
-    platform: (p: string) => (isKnown(KNOWN_PLATFORMS, p) ? tb(`platform.${p}`) : p),
+    platform: (p: string) => (isKnown(BroadcastPlatformSchema.options, p) ? tb(`platform.${p}`) : p),
     conversationType: (c: string) => (isKnown(KNOWN_CONVERSATION_TYPES, c) ? t(`conversationType.${c}`) : c),
   };
 }
@@ -362,8 +427,8 @@ function DetailModal({
   reportId: string;
   fmtDate: (iso: string | null) => string;
   onClose: () => void;
-  onUpdated: (r: BugReportDetail) => void;
-  onDeleted: (id: string) => void;
+  onUpdated: (prevStatus: BugReportStatus, next: BugReportDetail) => void;
+  onDeleted: (id: string, prevStatus: BugReportStatus) => void;
 }) {
   const t = useTranslations("BugReports");
   const common = useTranslations("Common");
@@ -372,7 +437,8 @@ function DetailModal({
   const [report, setReport] = useState<BugReportDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [note, setNote] = useState("");
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  // The footer swaps to one of these inline confirms instead of a second dialog.
+  const [confirm, setConfirm] = useState<"delete" | "discard" | null>(null);
   const [showTrace, setShowTrace] = useState(false);
   const [busy, startBusy] = useTransition();
 
@@ -409,7 +475,7 @@ function DetailModal({
         }
         setReport(res.report);
         setNote(res.report.resolution_note ?? "");
-        onUpdated(res.report);
+        onUpdated(report.status, res.report);
         toast.success(t(`updatedToast.${next}`));
       } catch {
         toast.error(tErr("actionFailed"));
@@ -427,7 +493,7 @@ function DetailModal({
           return;
         }
         toast.success(t("deletedToast"));
-        onDeleted(report.id);
+        onDeleted(report.id, report.status);
       } catch {
         toast.error(tErr("actionFailed"));
       }
@@ -436,21 +502,43 @@ function DetailModal({
 
   const noteDirty = !!report && note.trim() !== (report.resolution_note ?? "");
 
-  const footer = !report ? undefined : confirmDelete ? (
+  /** Closing would silently drop a typed note, so ask first. */
+  const requestClose = () => {
+    if (busy) return;
+    if (noteDirty) setConfirm("discard");
+    else onClose();
+  };
+
+  const footer = !report ? undefined : confirm === "delete" ? (
     <>
       <span className="mr-auto text-[12.5px] text-[var(--fg-1)]">{t("confirmDelete")}</span>
-      <Button variant="ghost" onClick={() => setConfirmDelete(false)} disabled={busy}>
+      <Button variant="ghost" onClick={() => setConfirm(null)} disabled={busy}>
         {common("cancel")}
       </Button>
       <Button variant="danger" icon="trash" onClick={remove} loading={busy}>
         {t("delete")}
       </Button>
     </>
+  ) : confirm === "discard" ? (
+    <>
+      <span className="mr-auto text-[12.5px] text-[var(--fg-1)]">{t("discardNote")}</span>
+      <Button variant="ghost" onClick={() => setConfirm(null)}>
+        {t("keepEditing")}
+      </Button>
+      <Button variant="danger" onClick={onClose}>
+        {t("discard")}
+      </Button>
+    </>
   ) : (
     <>
-      <Button variant="ghost" icon="trash" className="mr-auto" onClick={() => setConfirmDelete(true)} disabled={busy}>
+      <Button variant="ghost" icon="trash" className="mr-auto" onClick={() => setConfirm("delete")} disabled={busy}>
         {t("delete")}
       </Button>
+      {noteDirty && (
+        <Button variant="secondary" icon="save" onClick={() => triage(report.status)} disabled={busy}>
+          {t("saveNote")}
+        </Button>
+      )}
       {report.status === "open" ? (
         <>
           <Button variant="secondary" icon="eye" onClick={() => triage("ignored")} disabled={busy}>
@@ -461,22 +549,15 @@ function DetailModal({
           </Button>
         </>
       ) : (
-        <>
-          {noteDirty && (
-            <Button variant="secondary" icon="save" onClick={() => triage(report.status)} disabled={busy}>
-              {t("saveNote")}
-            </Button>
-          )}
-          <Button variant="primary" icon="refresh" onClick={() => triage("open")} loading={busy}>
-            {t("reopen")}
-          </Button>
-        </>
+        <Button variant="primary" icon="refresh" onClick={() => triage("open")} loading={busy}>
+          {t("reopen")}
+        </Button>
       )}
     </>
   );
 
   return (
-    <Modal open onClose={() => !busy && onClose()} title={report?.title ?? t("detailTitle")} width={760} footer={footer}>
+    <Modal open onClose={requestClose} title={report?.title ?? t("detailTitle")} width={760} footer={footer}>
       {loadError ? (
         <div className="font-mono text-[12px] text-rose-300">{loadError}</div>
       ) : !report ? (
@@ -573,7 +654,7 @@ function DetailModal({
             <textarea
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              maxLength={MAX_NOTE}
+              maxLength={BUG_REPORT_NOTE_MAX}
               disabled={busy}
               placeholder={t("notePlaceholder")}
               className="input min-h-[72px] w-full resize-y py-2 leading-relaxed"

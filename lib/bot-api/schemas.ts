@@ -388,3 +388,6 @@ export const BugReportsResponseSchema = z.object({
   counts_by_status: z.object({ open: z.number(), resolved: z.number(), ignored: z.number() }),
 });
 export type BugReportsResponse = z.infer<typeof BugReportsResponseSchema>;
+
+/** Mirrors the bot's BugReportUpdateRequest.resolution_note max_length. */
+export const BUG_REPORT_NOTE_MAX = 4000;

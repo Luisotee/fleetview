@@ -617,6 +617,9 @@
     "saveNote": "Save note",
     "delete": "Delete",
     "confirmDelete": "Delete this report for good?",
+    "discardNote": "Discard the unsaved note?",
+    "keepEditing": "Keep editing",
+    "discard": "Discard",
     "updatedToast": {
       "open": "Report reopened",
       "resolved": "Report resolved",

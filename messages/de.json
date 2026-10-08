@@ -617,6 +617,9 @@
     "saveNote": "Notiz speichern",
     "delete": "Löschen",
     "confirmDelete": "Diesen Bericht endgültig löschen?",
+    "discardNote": "Nicht gespeicherte Notiz verwerfen?",
+    "keepEditing": "Weiter bearbeiten",
+    "discard": "Verwerfen",
     "updatedToast": {
       "open": "Bericht wieder geöffnet",
       "resolved": "Bericht gelöst",

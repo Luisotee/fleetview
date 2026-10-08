@@ -14,6 +14,11 @@ export function parseBotDate(iso: string): Date {
   return new Date(/(Z|[+-]\d{2}:?\d{2})$/i.test(iso) ? iso : `${iso}Z`)
 }
 
+/** Narrow an open string to one of the values the UI has a label for. */
+export function isKnown<T extends string>(known: readonly T[], value: string): value is T {
+  return (known as readonly string[]).includes(value)
+}
+
 /**
  * A v4 UUID. `crypto.randomUUID` only exists in secure contexts (https / localhost),
  * so FleetView served over plain HTTP on a LAN IP falls back to `getRandomValues`,
