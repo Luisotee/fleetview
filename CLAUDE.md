@@ -134,9 +134,26 @@ data schemas.
 - `lib/registry.ts` is the CRUD service: `listBots`/`getBot` (client-safe shapes),
   `getBotConnection` (decrypts the key — server only), `createBot`/`updateBot`
   (re-encrypts when a new key is supplied)/`deleteBot`, and `writeAudit`.
-- `lib/actions/*` are the `"use server"` entry points (bots, prompt, settings, kb,
-  conversations, broadcasts, bug-reports). Each validates input with Zod, calls `lib/bot-api`, writes an
-  audit row, and `revalidatePath(...)`. Audit `meta` must never contain a key.
+- `lib/actions/*` are the `"use server"` entry points (bots, connection, prompt,
+  settings, kb, conversations, broadcasts, bug-reports, invites, members, locale).
+  Each validates input with Zod, calls `lib/bot-api`, writes an audit row, and
+  `revalidatePath(...)`. Audit `meta` must never contain a key. (`setLocale` is the
+  exception: a personal preference, so no audit row.)
+
+## i18n (next-intl)
+
+All UI copy is translated — no hard-coded user-facing strings. Locales live in
+`messages/<code>.json` (`en` is the source of truth; also `es`, `pt` = pt-BR, `fr`,
+`de`, `it`). `i18n/request.ts` resolves the locale from the `locale` cookie, else
+`Accept-Language`, and sets a single request-time `now` (so relative times don't
+hydration-mismatch). `lib/i18n-shared.ts` holds client-safe locale constants (same
+pattern as `lib/bots-shared.ts`). Use `getTranslations` in server code and
+`useTranslations` in client components.
+
+- Server Action errors are localized: every Zod `.message` in an action is a
+  **key under the `Errors` namespace**, passed straight to `t()` — never free text.
+- After adding/changing keys in `messages/en.json`, run the **`i18n-translator`**
+  subagent (`.claude/agents/`) to propagate them to every locale and keep key parity.
 
 ## Auth (Better Auth)
 
