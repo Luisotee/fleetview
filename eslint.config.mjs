@@ -16,6 +16,7 @@ const eslintConfig = defineConfig([
     // root-only ".next/**" above doesn't catch these, so generalize it.
     "**/.next/**",
     ".claude/**",
+    ".agents/**",
   ]),
 ]);
 
