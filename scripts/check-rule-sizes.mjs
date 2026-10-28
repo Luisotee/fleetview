@@ -19,7 +19,7 @@ function findRuleFiles(dir, fileList = []) {
       }
       findRuleFiles(fullPath, fileList);
     } else if (entry.isFile() || entry.isSymbolicLink()) {
-      if (entry.name === "AGENTS.md" || entry.name === "CLAUDE.md") {
+      if (["AGENTS.md", "CLAUDE.md", "GEMINI.md"].includes(entry.name)) {
         fileList.push(fullPath);
       }
     }
@@ -38,20 +38,14 @@ for (const filePath of ruleFiles) {
   const size = stats.size;
   const pct = ((size / BUDGET_BYTES) * 100).toFixed(1);
 
-  if (path.basename(filePath) === "AGENTS.md") {
-    if (size > BUDGET_BYTES) {
-      console.error(
-        `❌ FAIL: ${relPath} is ${size} bytes (${pct}% of budget) - EXCEEDS ${BUDGET_BYTES} bytes!`
-      );
-      failed = true;
-    } else {
-      console.log(
-        `✅ PASS: ${relPath} is ${size} bytes (${pct}% of budget, ${BUDGET_BYTES - size} bytes remaining)`
-      );
-    }
+  if (size > BUDGET_BYTES) {
+    console.error(
+      `❌ FAIL: ${relPath} is ${size} bytes (${pct}% of budget) - EXCEEDS ${BUDGET_BYTES} bytes!`
+    );
+    failed = true;
   } else {
     console.log(
-      `ℹ️  INFO: ${relPath} is ${size} bytes (${pct}% of 24 KB reference)`
+      `✅ PASS: ${relPath} is ${size} bytes (${pct}% of budget, ${BUDGET_BYTES - size} bytes remaining)`
     );
   }
 }
@@ -59,9 +53,9 @@ for (const filePath of ruleFiles) {
 console.log("");
 if (failed) {
   console.error(
-    "Rule size check failed! Antigravity truncates AGENTS.md at 24,000 bytes."
+    "Rule size check failed! Antigravity truncates a rules file past 24,000 bytes."
   );
   process.exit(1);
 } else {
-  console.log("All AGENTS.md rule files are strictly within budget.");
+  console.log("All rule files are strictly within budget.");
 }
