@@ -30,7 +30,9 @@ export function LoginForm({
     start(async () => {
       const { error: err } = await authClient.signIn.email({ email, password });
       if (err) {
-        setError(t("invalidCredentials"));
+        // Only a 401 means bad credentials; a rate limit or server error shouldn't
+        // send someone to reset a password that was right.
+        setError(err.status === 401 ? t("invalidCredentials") : t("signInFailed"));
         return;
       }
       router.push(callbackUrl);
@@ -60,7 +62,7 @@ export function LoginForm({
           type="email"
           className="input w-full"
           placeholder={t("emailPlaceholder")}
-          autoComplete="email"
+          autoComplete="username"
           autoFocus
           required
         />

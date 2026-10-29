@@ -334,6 +334,7 @@
     "submit": "Sign in",
     "submitting": "Signing in…",
     "invalidCredentials": "Invalid email or password",
+    "signInFailed": "Couldn't sign in right now. Please try again in a moment.",
     "inviteExpired": "That invite link is invalid or has expired. Ask an admin for a new one."
   },
   "Invite": {
@@ -441,6 +442,9 @@
     "emailInvalid": "Enter a valid email address",
     "usernameTooShort": "Username must be at least 3 characters",
     "usernameTooLong": "Username must be at most 30 characters",
+    "usernameInvalid": "Username can only contain letters, numbers, _ or .",
+    "usernameTaken": "That username is already taken",
+    "accountExists": "An account with this email already exists",
     "passwordTooShort": "Password must be at least 8 characters",
     "forbidden": "You don't have permission to do that",
     "unauthenticated": "You must be signed in",

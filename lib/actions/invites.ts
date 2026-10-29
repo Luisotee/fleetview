@@ -2,6 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 
+import { isAPIError } from "better-auth/api";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { getTranslations } from "next-intl/server";
 import { revalidatePath } from "next/cache";
@@ -49,7 +50,14 @@ const createSchema = z.object({
 });
 
 const acceptSchema = z.object({
-  username: z.string().trim().min(3, "usernameTooShort").max(30, "usernameTooLong"),
+  // Mirrors the username plugin's default validator, so a bad username gets a
+  // localized error here instead of Better Auth's English one.
+  username: z
+    .string()
+    .trim()
+    .min(3, "usernameTooShort")
+    .max(30, "usernameTooLong")
+    .regex(/^[a-zA-Z0-9_.]+$/, "usernameInvalid"),
   name: z.string().trim().min(1, "nameRequired"),
   password: z.string().min(8, "passwordTooShort"),
 });
@@ -154,6 +162,14 @@ export async function acceptInviteAction(
       .where(eq(invitations.id, invite.id));
     userId = created.id;
   } catch (err) {
+    if (isAPIError(err)) {
+      const code = err.body?.code;
+      if (code === "USERNAME_IS_ALREADY_TAKEN") return { ok: false, error: t("usernameTaken") };
+      if (code === "INVALID_USERNAME") return { ok: false, error: t("usernameInvalid") };
+      if (code === "USER_ALREADY_EXISTS" || code === "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL") {
+        return { ok: false, error: t("accountExists") };
+      }
+    }
     return { ok: false, error: errMsg(err, t) };
   }
 

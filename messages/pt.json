@@ -334,6 +334,7 @@
     "submit": "Entrar",
     "submitting": "Entrando…",
     "invalidCredentials": "E-mail ou senha inválidos",
+    "signInFailed": "Não foi possível entrar agora. Tente novamente em instantes.",
     "inviteExpired": "Este link de convite é inválido ou expirou. Peça a um administrador para enviar um novo."
   },
   "Invite": {
@@ -441,6 +442,9 @@
     "emailInvalid": "Informe um endereço de e-mail válido",
     "usernameTooShort": "O nome de usuário deve ter pelo menos 3 caracteres",
     "usernameTooLong": "O nome de usuário deve ter no máximo 30 caracteres",
+    "usernameInvalid": "O nome de usuário só pode conter letras, números, _ ou .",
+    "usernameTaken": "Esse nome de usuário já está em uso",
+    "accountExists": "Já existe uma conta com este e-mail",
     "passwordTooShort": "A senha deve ter pelo menos 8 caracteres",
     "forbidden": "Você não tem permissão para fazer isso",
     "unauthenticated": "Você precisa estar autenticado",

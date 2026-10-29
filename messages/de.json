@@ -334,6 +334,7 @@
     "submit": "Anmelden",
     "submitting": "Anmeldung läuft…",
     "invalidCredentials": "E-Mail oder Passwort ungültig",
+    "signInFailed": "Anmeldung derzeit nicht möglich. Bitte versuche es gleich noch einmal.",
     "inviteExpired": "Dieser Einladungslink ist ungültig oder abgelaufen. Bitte einen Administrator, dir einen neuen zu senden."
   },
   "Invite": {
@@ -441,6 +442,9 @@
     "emailInvalid": "Gib eine gültige E-Mail-Adresse ein",
     "usernameTooShort": "Der Benutzername muss mindestens 3 Zeichen lang sein",
     "usernameTooLong": "Der Benutzername darf höchstens 30 Zeichen lang sein",
+    "usernameInvalid": "Der Benutzername darf nur Buchstaben, Zahlen, _ oder . enthalten",
+    "usernameTaken": "Dieser Benutzername ist bereits vergeben",
+    "accountExists": "Ein Konto mit dieser E-Mail existiert bereits",
     "passwordTooShort": "Das Passwort muss mindestens 8 Zeichen lang sein",
     "forbidden": "Du hast keine Berechtigung dafür",
     "unauthenticated": "Du musst angemeldet sein",
