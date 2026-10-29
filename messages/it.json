@@ -327,13 +327,13 @@
   "Login": {
     "title": "Accedi",
     "subtitle": "FleetView · Terra Krya",
-    "usernameLabel": "Nome utente",
-    "usernamePlaceholder": "il-tuo-username",
+    "emailLabel": "Email",
+    "emailPlaceholder": "you@terrakrya.com",
     "passwordLabel": "Password",
     "passwordPlaceholder": "••••••••",
     "submit": "Accedi",
     "submitting": "Accesso in corso…",
-    "invalidCredentials": "Nome utente o password non validi",
+    "invalidCredentials": "Email o password non validi",
     "inviteExpired": "Questo link di invito non è valido o è scaduto. Chiedi a un amministratore di inviartene uno nuovo."
   },
   "Invite": {
@@ -343,7 +343,8 @@
     "nameLabel": "Nome visualizzato",
     "namePlaceholder": "Il tuo nome",
     "usernameLabel": "Nome utente",
-    "usernamePlaceholder": "scegli-uno-username",
+    "usernamePlaceholder": "scegli_uno_username",
+    "usernameHint": "3–30 lettere, numeri, _ o .",
     "passwordLabel": "Password",
     "passwordPlaceholder": "almeno 8 caratteri",
     "submit": "Crea account",

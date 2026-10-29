@@ -33,7 +33,7 @@ export function InviteAcceptForm({ token, email }: { token: string; email: strin
         />
       </AuthField>
 
-      <AuthField label={t("usernameLabel")}>
+      <AuthField label={t("usernameLabel")} hint={t("usernameHint")}>
         <input
           name="username"
           className="input w-full"

@@ -24,11 +24,11 @@ export function LoginForm({
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
-    const username = String(fd.get("username") ?? "").trim();
+    const email = String(fd.get("email") ?? "").trim();
     const password = String(fd.get("password") ?? "");
     setError(null);
     start(async () => {
-      const { error: err } = await authClient.signIn.username({ username, password });
+      const { error: err } = await authClient.signIn.email({ email, password });
       if (err) {
         setError(t("invalidCredentials"));
         return;
@@ -54,12 +54,13 @@ export function LoginForm({
         </div>
       )}
 
-      <AuthField label={t("usernameLabel")}>
+      <AuthField label={t("emailLabel")}>
         <input
-          name="username"
+          name="email"
+          type="email"
           className="input w-full"
-          placeholder={t("usernamePlaceholder")}
-          autoComplete="username"
+          placeholder={t("emailPlaceholder")}
+          autoComplete="email"
           autoFocus
           required
         />

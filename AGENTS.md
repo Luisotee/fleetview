@@ -25,7 +25,7 @@ Postgres and talks to each bot **server-side** to render health, conversations,
 knowledge base, prompt, and runtime settings, and to drive WhatsApp pairing.
 
 Dashboard auth is **Better Auth** (`lib/auth.ts`): a single org ("Terra Krya"),
-**invite-only**, username + password. `lib/current-user.ts` is the one seam that
+**invite-only**, email + password login. `lib/current-user.ts` is the one seam that
 resolves the session into a `CurrentUser` (`getCurrentUser` / `getCurrentUserOrNull`
 / `requireAdmin`) for the audit-log actor, the top bar, and admin-gated actions.
 Do not scatter "current user" assumptions elsewhere. See **Auth** below.
@@ -164,8 +164,9 @@ pattern as `lib/bots-shared.ts`). Use `getTranslations` in server code and
 ## Auth (Better Auth)
 
 Single org ("Terra Krya", a constant — *not* the org plugin), invite-only,
-username + password. Plugins: `username` + `admin` with custom `admin`/`member`
-roles. Wiring:
+email + password login (`signIn.email`). Members still pick a username when they
+accept an invite; it identifies them on the Members page but isn't used to sign in.
+Plugins: `username` + `admin` with custom `admin`/`member` roles. Wiring:
 
 - `lib/auth-options.ts` — shared, **not** `server-only`, factory
   `buildAuthOptions(db, { enableInviteGate })`: drizzle adapter, emailAndPassword,
