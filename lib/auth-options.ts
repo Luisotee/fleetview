@@ -47,6 +47,9 @@ export function buildAuthOptions(
   return {
     secret: process.env.BETTER_AUTH_SECRET,
     baseURL: process.env.BETTER_AUTH_URL,
+    // Login is email + password only. The username plugin stays for sign-up
+    // (members pick one to identify them), so close its sign-in route.
+    disabledPaths: ["/sign-in/username"],
     database: drizzleAdapter(db, {
       provider: "pg",
       schema: { user, session, account, verification },

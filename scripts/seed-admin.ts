@@ -61,7 +61,7 @@ async function main() {
   // The admin plugin's defaultRole makes them a "member"; promote to admin.
   await db.update(user).set({ role: "admin" }).where(eq(user.email, email));
 
-  console.log(`✓ Created admin ${email} (@${username}). Sign in at /login.`);
+  console.log(`✓ Created admin @${username}. Sign in at /login with ${email}.`);
 }
 
 main()

@@ -24,13 +24,15 @@ export function LoginForm({
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
-    const username = String(fd.get("username") ?? "").trim();
+    const email = String(fd.get("email") ?? "").trim();
     const password = String(fd.get("password") ?? "");
     setError(null);
     start(async () => {
-      const { error: err } = await authClient.signIn.username({ username, password });
+      const { error: err } = await authClient.signIn.email({ email, password });
       if (err) {
-        setError(t("invalidCredentials"));
+        // Only a 401 means bad credentials; a rate limit or server error shouldn't
+        // send someone to reset a password that was right.
+        setError(err.status === 401 ? t("invalidCredentials") : t("signInFailed"));
         return;
       }
       router.push(callbackUrl);
@@ -54,11 +56,12 @@ export function LoginForm({
         </div>
       )}
 
-      <AuthField label={t("usernameLabel")}>
+      <AuthField label={t("emailLabel")}>
         <input
-          name="username"
+          name="email"
+          type="email"
           className="input w-full"
-          placeholder={t("usernamePlaceholder")}
+          placeholder={t("emailPlaceholder")}
           autoComplete="username"
           autoFocus
           required

@@ -20,7 +20,14 @@ export function InviteAcceptForm({ token, email }: { token: string; email: strin
       <input type="hidden" name="token" value={token} />
 
       <AuthField label={t("emailLabel")}>
-        <input className="input w-full font-mono opacity-70" value={email} readOnly tabIndex={-1} />
+        {/* autoComplete="username" so password managers save the email, the login. */}
+        <input
+          className="input w-full font-mono opacity-70"
+          value={email}
+          autoComplete="username"
+          readOnly
+          tabIndex={-1}
+        />
       </AuthField>
 
       <AuthField label={t("nameLabel")}>
@@ -33,12 +40,13 @@ export function InviteAcceptForm({ token, email }: { token: string; email: strin
         />
       </AuthField>
 
-      <AuthField label={t("usernameLabel")}>
+      <AuthField label={t("usernameLabel")} hint={t("usernameHint")}>
         <input
           name="username"
           className="input w-full"
           placeholder={t("usernamePlaceholder")}
-          autoComplete="username"
+          autoComplete="off"
+          pattern="[A-Za-z0-9_.]+"
           minLength={3}
           maxLength={30}
           required

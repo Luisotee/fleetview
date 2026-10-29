@@ -160,8 +160,10 @@ cause hydration mismatches. `lib/i18n-shared.ts` holds client-safe locale consta
 ## Auth (Better Auth)
 
 A single org ("Terra Krya", a constant, *not* the org plugin), invite-only,
-username + password. Plugins: `username` + `admin` with custom `admin`/`member`
-roles. Wiring:
+email + password login (`signIn.email`; `/sign-in/username` is in `disabledPaths`).
+Members still pick a username when they accept an invite; it identifies them on the
+Members page but isn't used to sign in. Plugins: `username` + `admin` with custom
+`admin`/`member` roles. Wiring:
 
 - `lib/auth-options.ts` — shared factory `buildAuthOptions(db, { enableInviteGate })`:
   drizzle adapter, emailAndPassword, plugins, and the invite-only
