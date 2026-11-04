@@ -48,6 +48,35 @@ describe("ContactSchema", () => {
     assert.deepEqual(ContactSchema.parse({ whatsapp: null }), { whatsapp: null, telegram: null });
   });
 
+  it("normalizes a +-prefixed number and an @-prefixed username", () => {
+    const parsed = ContactSchema.parse({
+      whatsapp: { number: "+55 (61) 99999-9999", url: FULL.whatsapp.url },
+      telegram: { username: "@curupira_bot", url: FULL.telegram.url },
+    });
+    assert.deepEqual(parsed, FULL);
+    assert.deepEqual(
+      toContactLinks(parsed).map((l) => l.handle),
+      ["+5561999999999", "@curupira_bot"],
+    );
+  });
+
+  it("drops a channel whose handle is empty after normalizing, keeping the other", () => {
+    assert.deepEqual(
+      ContactSchema.parse({
+        whatsapp: { number: "+", url: FULL.whatsapp.url },
+        telegram: FULL.telegram,
+      }),
+      { whatsapp: null, telegram: FULL.telegram },
+    );
+    assert.deepEqual(
+      ContactSchema.parse({
+        whatsapp: { number: "", url: FULL.whatsapp.url },
+        telegram: { username: "@", url: FULL.telegram.url },
+      }),
+      { whatsapp: null, telegram: null },
+    );
+  });
+
   it("rejects non-http urls", () => {
     const bad = { whatsapp: { number: "1", url: "javascript:alert(1)" }, telegram: null };
     assert.equal(ContactSchema.safeParse(bad).success, false);

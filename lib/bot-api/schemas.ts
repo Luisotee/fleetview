@@ -397,7 +397,10 @@ export const BUG_REPORT_NOTE_MAX = 4000;
 // isn't configured, or whose client can't tell its handle right now, is null. Lenient
 // on purpose, like health: bots will add fields over time, so unknown keys are
 // stripped rather than rejected, and a missing channel key reads as null. Only http(s)
-// URLs pass, because they end up as hrefs.
+// URLs pass, because they end up as hrefs. The handle is normalized as defence (the
+// contract says digits-only number, username without "@"): the UI adds its own "+" /
+// "@", and a handle that is empty after normalizing drops that channel to null rather
+// than failing the whole parse.
 const ContactUrlSchema = z.url({ protocol: /^https?$/ });
 
 export const ContactSchema = z.object({
@@ -405,11 +408,17 @@ export const ContactSchema = z.object({
     .object({ number: z.string(), url: ContactUrlSchema })
     .nullable()
     .optional()
-    .transform((v) => v ?? null),
+    .transform((v) => {
+      const number = v?.number.replace(/\D/g, "");
+      return v && number ? { ...v, number } : null;
+    }),
   telegram: z
     .object({ username: z.string(), url: ContactUrlSchema })
     .nullable()
     .optional()
-    .transform((v) => v ?? null),
+    .transform((v) => {
+      const username = v?.username.trim().replace(/^@+/, "");
+      return v && username ? { ...v, username } : null;
+    }),
 });
 export type Contact = z.infer<typeof ContactSchema>;

@@ -56,7 +56,7 @@ function ContactButton({ link, stretch }: { link: ContactLink; stretch: boolean 
 
   return (
     <div
-      className={cn("group/contact inline-flex h-8 items-stretch overflow-hidden rounded-lg", stretch && "flex-1")}
+      className={cn("group/contact inline-flex h-8 items-stretch overflow-hidden rounded-lg", stretch && "grow basis-44")}
       style={{ background: m.bg, border: `1px solid ${m.border}`, color: m.color }}
     >
       <a
@@ -95,7 +95,7 @@ export function ContactActions({
   layout = "inline",
 }: {
   links: ContactLink[];
-  /** inline: sits in a header row. stacked: full-width buttons (phones). */
+  /** inline: sits in a header row. stacked: full-width buttons that wrap onto their own rows on narrow phones. */
   layout?: "inline" | "stacked";
 }) {
   const t = useTranslations("BotContact");
@@ -106,7 +106,7 @@ export function ContactActions({
       <div className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[var(--fg-3)]">
         {t("title")}
       </div>
-      <div className={cn("flex gap-2", stacked ? "w-full" : "flex-wrap justify-end")}>
+      <div className={cn("flex gap-2", stacked ? "w-full flex-wrap" : "flex-wrap justify-end")}>
         {links.map((link) => (
           <ContactButton key={link.channel} link={link} stretch={stacked} />
         ))}

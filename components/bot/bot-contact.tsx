@@ -13,5 +13,7 @@ export async function BotContact({ botId, layout }: { botId: string; layout?: "i
   if (!conn) return null;
   const contact = await tryBot(() => getContact(conn));
   if (!contact.ok) return null;
-  return <ContactActions links={toContactLinks(contact.data)} layout={layout} />;
+  const links = toContactLinks(contact.data);
+  if (links.length === 0) return null;
+  return <ContactActions links={links} layout={layout} />;
 }
