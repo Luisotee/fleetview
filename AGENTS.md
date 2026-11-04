@@ -49,6 +49,7 @@ pnpm dev                 # dev server (Turbopack)
 pnpm build               # production build — must pass; treat as the integration gate
 pnpm lint                # eslint
 pnpm exec tsc --noEmit   # typecheck (strict, no `any`); run after touching lib/*
+pnpm test                # node:test unit tests (lib/**/*.test.ts)
 pnpm run check:rules     # verify AGENTS.md stays <= 24,000 bytes
 
 pnpm db:generate         # regenerate SQL migrations from lib/db/schema.ts
@@ -58,8 +59,10 @@ pnpm db:studio           # Drizzle Studio
 pnpm db:seed-admin       # bootstrap the first admin from SEED_ADMIN_* env (otherwise invite-only)
 ```
 
-There is **no test runner**. The verification gates are `tsc --noEmit`,
-`pnpm lint`, and `pnpm build`. Drizzle config (`drizzle.config.ts`) loads
+`pnpm test` runs `lib/**/*.test.ts` with `node:test` via tsx, under the
+`react-server` condition so `server-only` modules import; mock bots by stubbing
+`globalThis.fetch`. Keep tested logic out of `"use client"` files. The other gates are
+`tsc --noEmit`, `pnpm lint`, and `pnpm build`. Drizzle config (`drizzle.config.ts`) loads
 `.env.local` via dotenv.
 
 Required env (server-side only, never `NEXT_PUBLIC_*`): `DATABASE_URL` (Neon),
@@ -228,6 +231,10 @@ Members page but isn't used to sign in. Plugins: `username` + `admin` with custo
   is `null` after the user's `/clean`. The Fleet card shows `open_bug_reports` from
   `/admin/overview` (absent on older bots). Audit meta never carries the note or
   context, because they can quote the user's chat.
+- Contact (`GET /contact`, public, no key): `{whatsapp, telegram}`, each null when
+  unknown; the schema is lenient (extra keys stripped, http(s) URLs only). The detail
+  header (phones: Overview hero) shows "Chat with the bot" split buttons
+  (`components/bot/bot-contact.tsx`). Unreachable or 404 (older bot) renders nothing.
 - Next 16: route `params` is a **Promise**, so `await` it. Pages doing live bot
   reads use `export const dynamic = "force-dynamic"`.
 - shadcn here is the **base-nova** style, built on **Base UI** (`@base-ui/react`),

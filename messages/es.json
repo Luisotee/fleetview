@@ -119,6 +119,14 @@
     "removeBotConfirm": "¿Eliminar <strong>{name}</strong> de FleetView? Esto solo borra la entrada del registro y su clave cifrada aquí — el despliegue del bot en sí no se ve afectado.",
     "removedToast": "Se eliminó \"{name}\""
   },
+  "BotContact": {
+    "title": "Chatear con el bot",
+    "openIn": "Abrir el chat en {channel}",
+    "copyLink": "Copiar enlace",
+    "copyLinkFor": "Copiar el enlace de {channel}",
+    "linkCopied": "Enlace de {channel} copiado",
+    "copyFailed": "No se pudo copiar el enlace"
+  },
   "BotTabs": {
     "overview": "Resumen",
     "connection": "Conexión",

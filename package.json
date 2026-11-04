@@ -12,7 +12,8 @@
     "db:migrate": "drizzle-kit migrate",
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
-    "db:seed-admin": "tsx scripts/seed-admin.ts"
+    "db:seed-admin": "tsx scripts/seed-admin.ts",
+    "test": "tsx --conditions=react-server --test \"lib/**/*.test.ts\""
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",

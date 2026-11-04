@@ -2,6 +2,7 @@ import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
+import { BotContact } from "@/components/bot/bot-contact";
 import { BotTabBar } from "@/components/bot/bot-tab-bar";
 import { MobileBotBar } from "@/components/bot/mobile-bot-bar";
 import { TabNav, type TabDef } from "@/components/bot/tab-nav";
@@ -89,6 +90,12 @@ export default async function BotLayout({
               ))}
               <span className="font-mono text-[11.5px] text-[var(--fg-3)]">{bot.baseUrl}</span>
             </div>
+          </div>
+          {/* Public "Chat with the bot" links; streams in, and shows nothing if the bot can't say. */}
+          <div className="ml-auto">
+            <Suspense fallback={null}>
+              <BotContact botId={bot.id} />
+            </Suspense>
           </div>
         </div>
       </div>

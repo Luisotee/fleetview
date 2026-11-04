@@ -1,7 +1,8 @@
 import { getFormatter, getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 
+import { BotContact } from "@/components/bot/bot-contact";
 import { ApiErrorCard } from "@/components/bot/api-error";
 import { BotAdminActions } from "@/components/bot/bot-admin-actions";
 import { Icon } from "@/components/icon";
@@ -127,6 +128,12 @@ export default async function OverviewPage({ params }: { params: Promise<{ botId
             ))}
           </div>
         </div>
+      </div>
+      {/* Phones: "Chat with the bot" under the hero (desktop has it in the layout header). */}
+      <div className="mb-5 empty:hidden md:hidden">
+        <Suspense fallback={null}>
+          <BotContact botId={bot.id} layout="stacked" />
+        </Suspense>
       </div>
 
       {/* Lifetime totals — compact 3-up tiles on phones, full KPI cards on desktop. */}

@@ -484,3 +484,13 @@ textarea.input {
     animation: none !important;
   }
 }
+
+/* Contact split button ("Chat with the bot"): each half takes its channel's hover tint. */
+.contact-open:hover,
+.contact-open:focus-visible {
+  background: var(--contact-hover);
+}
+.contact-open:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
