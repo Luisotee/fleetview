@@ -11,6 +11,7 @@ import {
   BroadcastsResponseSchema,
   BugReportDetailSchema,
   BugReportsResponseSchema,
+  ContactSchema,
   HealthRawSchema,
   KbBatchUploadResponseSchema,
   KbDeleteResponseSchema,
@@ -35,6 +36,7 @@ import {
   type BugReportSource,
   type BugReportStatus,
   type BugReportsResponse,
+  type Contact,
   type HealthRaw,
   type KbBatchUploadResponse,
   type KbDeleteResponse,
@@ -109,6 +111,22 @@ export const getHealth = cache(async (conn: BotConnection): Promise<Health> => {
   const redis = depState(checks.redis);
   const status = postgres === "ok" && redis === "ok" ? "healthy" : "degraded";
   return { status, checks: { postgres, redis } };
+});
+
+// ── Public contact ───────────────────────────────────────────────────────────
+/**
+ * The bot's public contact links (GET /contact, auth-exempt). A bot that predates the
+ * route answers 404, which reads as null ("no contact info") rather than an error;
+ * any other failure throws as usual. Cached per render like getHealth, so the layout
+ * header and the overview page share one round-trip.
+ */
+export const getContact = cache(async (conn: BotConnection): Promise<Contact | null> => {
+  try {
+    return await botFetchJson(conn, "/contact", ContactSchema, {}, { authExempt: true, timeoutMs: 6_000 });
+  } catch (err) {
+    if (err instanceof BotApiError && err.status === 404) return null;
+    throw err;
+  }
 });
 
 export function getOverview(conn: BotConnection): Promise<Overview> {

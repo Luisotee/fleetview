@@ -391,3 +391,25 @@ export type BugReportsResponse = z.infer<typeof BugReportsResponseSchema>;
 
 /** Mirrors the bot's BugReportUpdateRequest.resolution_note max_length. */
 export const BUG_REPORT_NOTE_MAX = 4000;
+
+// ── Public contact ───────────────────────────────────────────────────────────
+// GET /contact (auth-exempt, public): how a person reaches the bot. A channel that
+// isn't configured, or whose client can't tell its handle right now, is null. Lenient
+// on purpose, like health: bots will add fields over time, so unknown keys are
+// stripped rather than rejected, and a missing channel key reads as null. Only http(s)
+// URLs pass, because they end up as hrefs.
+const ContactUrlSchema = z.url({ protocol: /^https?$/ });
+
+export const ContactSchema = z.object({
+  whatsapp: z
+    .object({ number: z.string(), url: ContactUrlSchema })
+    .nullable()
+    .optional()
+    .transform((v) => v ?? null),
+  telegram: z
+    .object({ username: z.string(), url: ContactUrlSchema })
+    .nullable()
+    .optional()
+    .transform((v) => v ?? null),
+});
+export type Contact = z.infer<typeof ContactSchema>;

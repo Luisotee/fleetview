@@ -119,6 +119,14 @@
     "removeBotConfirm": "Remove <strong>{name}</strong> from FleetView? This only deletes the registry entry and its encrypted key here — the bot deployment itself is not affected.",
     "removedToast": "Removed \"{name}\""
   },
+  "BotContact": {
+    "title": "Chat with the bot",
+    "openIn": "Open the chat in {channel}",
+    "copyLink": "Copy link",
+    "copyLinkFor": "Copy the {channel} link",
+    "linkCopied": "{channel} link copied",
+    "copyFailed": "Couldn't copy the link"
+  },
   "BotTabs": {
     "overview": "Overview",
     "connection": "Connection",
