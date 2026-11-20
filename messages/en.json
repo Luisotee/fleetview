@@ -767,7 +767,10 @@
     "savedToast": "Section saved · applies on the bot's next reply",
     "resetToast": "Section back to the code default",
     "restoredToast": "Section version restored",
-    "shadowed": "Not applied"
+    "shadowed": "Not applied",
+    "orphan": "Orphan",
+    "deleteOrphan": "Delete",
+    "orphanNotice": "This saved text belongs to a section the code no longer has, so it is never applied. Delete it once you've moved anything still useful into another section."
   },
   "ScheduledSends": {
     "loadError": "Couldn't load scheduled sends",

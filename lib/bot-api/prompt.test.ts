@@ -120,6 +120,11 @@ describe("schemas stay compatible with older bots", () => {
     });
     assert.equal(s.restart_pending, true);
     assert.equal(s.processes?.[0].value, 60);
+    const odd = SettingSchema.parse({
+      ...SETTING,
+      processes: [{ process: "api", instance: "a", value: ["x"], started_at: "2026-11-19T08:00:00" }],
+    });
+    assert.equal(odd.processes?.[0].value, '["x"]');
   });
 
   it("parses the effective prompt and the sections contract", () => {
@@ -131,6 +136,21 @@ describe("schemas stay compatible with older bots", () => {
     assert.equal(PromptSectionsSchema.parse(SECTIONS).sections[0].applied, undefined);
     const shadowed = { ...SECTIONS, sections: [{ ...SECTIONS.sections[0], applied: false }] };
     assert.equal(PromptSectionsSchema.parse(shadowed).sections[0].applied, false);
+  });
+
+  it("reads an orphan override (no code section left)", () => {
+    const orphan = {
+      ...SECTIONS.sections[0],
+      key: "old_rules",
+      default: "",
+      default_hash: "",
+      status: "stale",
+      applied: false,
+      orphan: true,
+    };
+    const parsed = PromptSectionsSchema.parse({ ...SECTIONS, sections: [orphan] }).sections[0];
+    assert.equal(parsed.orphan, true);
+    assert.equal(PromptSectionsSchema.parse(SECTIONS).sections[0].orphan, undefined);
   });
 
   it("rejects an unknown section status (closed by contract)", () => {

@@ -767,7 +767,10 @@
     "savedToast": "Sección guardada · se aplica en la próxima respuesta del bot",
     "resetToast": "Sección de vuelta al valor por defecto del código",
     "restoredToast": "Versión de la sección restaurada",
-    "shadowed": "No aplicada"
+    "shadowed": "No aplicada",
+    "orphan": "Huérfana",
+    "deleteOrphan": "Eliminar",
+    "orphanNotice": "Este texto guardado pertenece a una sección que el código ya no tiene, así que nunca se aplica. Elimínalo cuando hayas pasado lo que aún sirva a otra sección."
   },
   "ScheduledSends": {
     "loadError": "No se pudieron cargar los envíos programados",

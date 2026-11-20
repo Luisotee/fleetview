@@ -767,7 +767,10 @@
     "savedToast": "Seção salva · vale na próxima resposta do bot",
     "resetToast": "Seção de volta ao padrão do código",
     "restoredToast": "Versão da seção restaurada",
-    "shadowed": "Não aplicada"
+    "shadowed": "Não aplicada",
+    "orphan": "Órfã",
+    "deleteOrphan": "Apagar",
+    "orphanNotice": "Este texto salvo pertence a uma seção que o código não tem mais, então nunca é aplicado. Apague depois de levar o que ainda servir para outra seção."
   },
   "ScheduledSends": {
     "loadError": "Não foi possível carregar os envios programados",

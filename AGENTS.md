@@ -134,12 +134,14 @@ schema/normalizer here (with a comment) over loosening the strict data schemas.
 
 - `lib/db/index.ts` exposes `db` as a **lazy Proxy** so `next build` doesn't need
   `DATABASE_URL` at import time; it initializes (and throws if unset) on first
-  use. `lib/db/schema.ts` defines `bots`, `botAccess`, `auditLog`, `promptVersions`.
+  use. `lib/db/schema.ts` defines `bots`, `botAccess`, `auditLog`, `promptVersions`
+  (`section` null = a whole-prompt version; else the bot's prompt-section key).
 - `lib/registry.ts` is the CRUD service: `listBots`/`getBot` (client-safe shapes),
   `getBotConnection` (decrypts the key, server only), `createBot`/`updateBot`
   (re-encrypts when a new key is supplied)/`deleteBot`, and `writeAudit`.
 - `lib/actions/*` are the `"use server"` entry points (bots, connection, prompt,
-  settings, kb, conversations, broadcasts, bug-reports, invites, members, locale).
+  settings, kb, conversations, broadcasts, scheduled-sends, bug-reports, invites,
+  members, locale).
   Each validates input with Zod, calls `lib/bot-api`, writes an audit row, and
   calls `revalidatePath(...)`. Audit `meta` must never contain a key. (`setLocale`
   is the exception: it is a personal preference, so it writes no audit row.)
@@ -214,7 +216,7 @@ Members page but isn't used to sign in. Plugins: `username` + `admin` with custo
   `invite/[token]` screens. The root `app/layout.tsx` is a thin provider shell.
 - `app/(app)/page.tsx` is the Fleet page (force-dynamic). `app/(app)/bots/[botId]/layout.tsx`
   is the detail shell; tabs are nested routes (`page.tsx`, `connection/`,
-  `conversations/`, `broadcasts/`, `bug-reports/`, `knowledge/`, `prompt/`, `settings/`). `app/(app)/members/` is
+  `conversations/`, `broadcasts/`, `scheduled-sends/`, `bug-reports/`, `knowledge/`, `prompt/`, `settings/`). `app/(app)/members/` is
   the admin-only team page. The Connection tab renders only for bots with a Baileys
   WhatsApp channel (`hasBaileys`).
 - Broadcasts (`/admin/broadcasts/*`, ai-boilerplate `routes/broadcasts.py`): the
@@ -224,6 +226,16 @@ Members page but isn't used to sign in. Plugins: `username` + `admin` with custo
   client-minted `idempotency_key` per confirm step, so a timed-out send is safe to
   retry. Active broadcasts are polled via `getBroadcastAction` (the bot exempts
   that GET from rate limiting). Bot timestamps are naive UTC, so use `parseBotDate`.
+  The tab renders times in the bot's `broadcast_timezone` (`pickTimeZone`, else UTC),
+  never the server's zone. Running lanes show `next_send_at`/`waiting_for` (an open
+  string here, though closed on the bot). The composer locks only for an active
+  manual broadcast (`scheduled_send_id` null or absent).
+- Scheduled sends (`/admin/scheduled-sends/*`, castanha-bot `routes/scheduled_sends.py`):
+  status/content_type/audience/schedule-kind/run-status/trigger enums are closed; run
+  `error`, preview `warnings` stay open. 404 on the list → "unsupported". A run delivers
+  through a broadcast (`broadcast_id`). Create sends a client-minted `idempotency_key`.
+  Times render in each send's `timezone`. Validation (`lib/scheduled-sends-shared.ts`)
+  mirrors the bot's limits; audit meta never carries the text or prompt.
 - Bug reports (`/admin/bug-reports/*`, ai-boilerplate `routes/bug_reports.py`): source
   and status are closed enums by contract; `category`/`client_id`/`conversation_type`/
   `error_type` stay open. A 404 on the list renders as "unsupported". Reopening answers 409 when
@@ -245,7 +257,13 @@ Members page but isn't used to sign in. Plugins: `username` + `admin` with custo
 - The Settings UI is **data-driven** from `/admin/settings`: the control type follows the
   setting's `type`; `hot:false` → read-only "Needs redeploy"; `secret:true` →
   masked read-only; `source==="override"` → a per-row Reset (a DELETE, applied
-  immediately). The global Save batches changes via PATCH.
+  immediately). The global Save batches changes via PATCH. Bots with heartbeats add
+  `GET /admin/processes` (Processes card) and per-setting `processes`/`restart_pending`.
+- Prompt tab: bots with `/admin/prompt/sections` get three views (Effective from
+  `/admin/prompt/effective`, Sections, legacy Whole prompt); older bots keep the whole
+  editor. A section save sends the `default_hash` it loaded; a 409 or a `stale` section
+  opens the diff (Use the default / Keep mine). There, `DELETE /admin/prompt` clears
+  only the whole override, so Revert follows `whole_override`, not `is_overridden`.
 
 ## Deliberately out of scope
 

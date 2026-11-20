@@ -105,6 +105,9 @@ export const PromptSectionSchema = z.object({
   // false while a fresh whole-prompt override shadows every section. Added later in the
   // same contract; absent = true.
   applied: z.boolean().optional(),
+  // A stored override for a key the code no longer has: status "stale", never applied,
+  // empty default/default_hash; DELETE accepts its key. Absent = false.
+  orphan: z.boolean().optional(),
 });
 export type PromptSection = z.infer<typeof PromptSectionSchema>;
 
@@ -167,7 +170,9 @@ export const SettingSchema = z.object({
       z.object({
         process: z.string(),
         instance: z.string(),
-        value: SettingValueSchema,
+        // `Any` on the bot: anything outside the usual scalars is shown as JSON rather
+        // than failing the whole Settings page over a display-only field.
+        value: SettingValueSchema.or(z.unknown().transform((v): SettingValue => JSON.stringify(v) ?? null)),
         started_at: z.string(),
       }),
     )

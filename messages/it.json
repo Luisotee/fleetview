@@ -767,7 +767,10 @@
     "savedToast": "Sezione salvata · vale dalla prossima risposta del bot",
     "resetToast": "Sezione riportata al valore predefinito del codice",
     "restoredToast": "Versione della sezione ripristinata",
-    "shadowed": "Non applicata"
+    "shadowed": "Non applicata",
+    "orphan": "Orfana",
+    "deleteOrphan": "Elimina",
+    "orphanNotice": "Questo testo salvato appartiene a una sezione che il codice non ha più, quindi non viene mai applicato. Eliminalo dopo aver spostato ciò che serve ancora in un'altra sezione."
   },
   "ScheduledSends": {
     "loadError": "Impossibile caricare gli invii programmati",

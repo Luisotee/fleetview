@@ -767,7 +767,10 @@
     "savedToast": "Abschnitt gespeichert · gilt ab der nächsten Antwort des Bots",
     "resetToast": "Abschnitt zurück auf den Code-Standard",
     "restoredToast": "Abschnittsversion wiederhergestellt",
-    "shadowed": "Nicht angewendet"
+    "shadowed": "Nicht angewendet",
+    "orphan": "Verwaist",
+    "deleteOrphan": "Löschen",
+    "orphanNotice": "Dieser gespeicherte Text gehört zu einem Abschnitt, den der Code nicht mehr hat, daher wird er nie angewendet. Lösche ihn, nachdem du Brauchbares in einen anderen Abschnitt übernommen hast."
   },
   "ScheduledSends": {
     "loadError": "Geplante Sendungen konnten nicht geladen werden",

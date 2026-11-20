@@ -767,7 +767,10 @@
     "savedToast": "Section enregistrée · s'applique à la prochaine réponse du bot",
     "resetToast": "Section revenue à la valeur par défaut du code",
     "restoredToast": "Version de la section restaurée",
-    "shadowed": "Non appliquée"
+    "shadowed": "Non appliquée",
+    "orphan": "Orpheline",
+    "deleteOrphan": "Supprimer",
+    "orphanNotice": "Ce texte enregistré appartient à une section que le code n'a plus, il n'est donc jamais appliqué. Supprimez-le après avoir déplacé ce qui reste utile dans une autre section."
   },
   "ScheduledSends": {
     "loadError": "Impossible de charger les envois programmés",

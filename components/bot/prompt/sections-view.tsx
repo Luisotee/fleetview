@@ -157,7 +157,11 @@ export function SectionsView({
               </span>
               <span className="flex shrink-0 flex-col items-end gap-1">
                 <Badge tone={STATUS_TONE[s.status]}>{t(`status.${s.status}`)}</Badge>
-                {s.applied === false && <Badge tone="warn">{t("shadowed")}</Badge>}
+                {s.orphan ? (
+                  <Badge tone="bad">{t("orphan")}</Badge>
+                ) : (
+                  s.applied === false && <Badge tone="warn">{t("shadowed")}</Badge>
+                )}
               </span>
             </button>
           ))}
@@ -187,28 +191,38 @@ export function SectionsView({
               )}
               <Button
                 size="sm"
-                variant="secondary"
-                icon="refresh"
+                variant={section.orphan ? "danger" : "secondary"}
+                icon={section.orphan ? "trash" : "refresh"}
                 onClick={() => applyDefault(section.key, "default")}
                 disabled={section.override === null || pending}
                 loading={busy === "default" && !conflict}
               >
-                {t("useDefault")}
+                {section.orphan ? t("deleteOrphan") : t("useDefault")}
               </Button>
-              <Button
-                size="sm"
-                variant="primary"
-                icon="save"
-                onClick={() => save(section.key, text, "save")}
-                disabled={!dirty || pending}
-                loading={busy === "save"}
-              >
-                {t("save")}
-              </Button>
+              {!section.orphan && (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  icon="save"
+                  onClick={() => save(section.key, text, "save")}
+                  disabled={!dirty || pending}
+                  loading={busy === "save"}
+                >
+                  {t("save")}
+                </Button>
+              )}
             </div>
           </div>
 
-          {section.status === "stale" && (
+          {section.orphan && (
+            <div className="hairline-b px-5 py-3">
+              <Notice tone="bad" icon="alert">
+                {t("orphanNotice")}
+              </Notice>
+            </div>
+          )}
+
+          {section.status === "stale" && !section.orphan && (
             <div className="hairline-b px-5 py-3">
               <Notice
                 tone="warn"
@@ -232,6 +246,7 @@ export function SectionsView({
           <textarea
             value={text}
             onChange={(e) => setDrafts((d) => ({ ...d, [section.key]: e.target.value }))}
+            readOnly={section.orphan === true}
             maxLength={PROMPT_SECTION_MAX}
             spellCheck={false}
             placeholder={section.key === "operator" ? t("operatorPlaceholder") : undefined}
