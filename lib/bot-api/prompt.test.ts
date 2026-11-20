@@ -127,6 +127,12 @@ describe("schemas stay compatible with older bots", () => {
     assert.equal(PromptSectionsSchema.parse(SECTIONS).sections[0].status, "stale");
   });
 
+  it("reads the optional applied flag (absent on early builds)", () => {
+    assert.equal(PromptSectionsSchema.parse(SECTIONS).sections[0].applied, undefined);
+    const shadowed = { ...SECTIONS, sections: [{ ...SECTIONS.sections[0], applied: false }] };
+    assert.equal(PromptSectionsSchema.parse(shadowed).sections[0].applied, false);
+  });
+
   it("rejects an unknown section status (closed by contract)", () => {
     const bad = { ...SECTIONS, sections: [{ ...SECTIONS.sections[0], status: "paused" }] };
     assert.equal(PromptSectionsSchema.safeParse(bad).success, false);

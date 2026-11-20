@@ -155,7 +155,10 @@ export function SectionsView({
                   {drafts[s.key] !== undefined && <span className="text-rose-300"> · {t("unsaved")}</span>}
                 </span>
               </span>
-              <Badge tone={STATUS_TONE[s.status]}>{t(`status.${s.status}`)}</Badge>
+              <span className="flex shrink-0 flex-col items-end gap-1">
+                <Badge tone={STATUS_TONE[s.status]}>{t(`status.${s.status}`)}</Badge>
+                {s.applied === false && <Badge tone="warn">{t("shadowed")}</Badge>}
+              </span>
             </button>
           ))}
         </div>

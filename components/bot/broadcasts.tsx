@@ -1,6 +1,7 @@
 "use client";
 
 import { useFormatter, useNow, useTranslations } from "next-intl";
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
@@ -68,6 +69,9 @@ const KNOWN_ERROR_CODES = [
   "user_deleted",
   "unknown_client",
   "not_whitelisted",
+  "opted_out_campaign",
+  "no_region",
+  "generation_failed",
 ] as const;
 
 const CONTROL_TOAST = {
@@ -160,7 +164,10 @@ export function Broadcasts({
   // its (now older) results instead of reverting the user's change.
   const controlSeq = useRef(0);
 
-  const active = items.find(isActive) ?? null;
+  // Only a manual broadcast blocks the composer: a scheduled send's delivery queues behind
+  // whatever is sending, and the bot no longer 409s a manual one because of it. Older bots
+  // never send scheduled_send_id, so they keep the old lock on any active broadcast.
+  const active = items.find((b) => isActive(b) && !b.scheduled_send_id) ?? null;
   const locked = !!active && !stale;
   const trimmed = text.trim();
   const cancelTarget = cancelTargetId ? (items.find((b) => b.id === cancelTargetId) ?? null) : null;
@@ -485,6 +492,7 @@ export function Broadcasts({
                 busy={busyId === b.id}
                 fmtDate={fmtDate}
                 timeZone={timeZone}
+                sendsHref={`/bots/${botId}/scheduled-sends`}
                 platformLabel={platformLabel}
                 onPause={() => void control(b, "pause")}
                 onResume={() => void control(b, "resume")}
@@ -586,6 +594,7 @@ function BroadcastRow({
   busy,
   fmtDate,
   timeZone,
+  sendsHref,
   platformLabel,
   onPause,
   onResume,
@@ -596,6 +605,7 @@ function BroadcastRow({
   busy: boolean;
   fmtDate: (iso: string | null) => string;
   timeZone: string;
+  sendsHref: string;
   platformLabel: (p: BroadcastPlatform) => string;
   onPause: () => void;
   onResume: () => void;
@@ -619,6 +629,14 @@ function BroadcastRow({
               {t(`status.${b.status}`)}
             </Badge>
             {reason && <span className="text-[11.5px] text-[#fcd34d]">{reason}</span>}
+            {b.scheduled_send_id && (
+              <Link href={sendsHref} className="transition-opacity hover:opacity-80">
+                <Badge tone="accent">
+                  <Icon name="clock" size={11} />
+                  {t("fromScheduledSend")}
+                </Badge>
+              </Link>
+            )}
             <span className="text-[11.5px] text-[var(--fg-3)]">
               {t(`audience.${b.audience}`)} · {b.platforms.map(platformLabel).join(", ")}
             </span>
@@ -809,7 +827,7 @@ function PreviewBody({
   );
 }
 
-function RecipientsModal({
+export function RecipientsModal({
   botId,
   broadcast,
   onClose,

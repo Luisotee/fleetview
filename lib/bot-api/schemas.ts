@@ -102,6 +102,9 @@ export const PromptSectionSchema = z.object({
   // stale = the override is paused because the code default changed since it was saved.
   status: PromptSectionStatusSchema,
   effective: z.string(),
+  // false while a fresh whole-prompt override shadows every section. Added later in the
+  // same contract; absent = true.
+  applied: z.boolean().optional(),
 });
 export type PromptSection = z.infer<typeof PromptSectionSchema>;
 
@@ -379,6 +382,10 @@ export const BroadcastSchema = z.object({
   finished_at: z.string().nullable(),
   counts: BroadcastCountsSchema,
   per_platform: z.array(BroadcastPlatformCountsSchema),
+  // Set when a scheduled-send run delivers through this broadcast (null = a manual one).
+  // Older bots omit both.
+  scheduled_send_id: z.string().nullable().optional(),
+  scheduled_send_run_id: z.string().nullable().optional(),
 });
 export type Broadcast = z.infer<typeof BroadcastSchema>;
 
@@ -417,6 +424,171 @@ export const BroadcastPreviewResponseSchema = z.object({
   estimated_baileys_seconds: z.number(),
 });
 export type BroadcastPreviewResponse = z.infer<typeof BroadcastPreviewResponseSchema>;
+
+// ── Scheduled sends ("Envios programados") ───────────────────────────────────
+// /admin/scheduled-sends/* (castanha-bot routes/scheduled_sends.py, ported to the other
+// bots later). A bot that predates it answers 404 → "unsupported". The enums are closed by
+// contract; run `error`, preview `warnings` and the recipients' error codes stay open.
+// Timestamps are naive UTC; a schedule's `run_at` is naive in the send's `timezone`.
+export const ScheduledSendContentTypeSchema = z.enum(["text", "prompt"]);
+export type ScheduledSendContentType = z.infer<typeof ScheduledSendContentTypeSchema>;
+
+export const ScheduledSendAudienceSchema = z.enum(["private", "groups", "all", "chats"]);
+export type ScheduledSendAudience = z.infer<typeof ScheduledSendAudienceSchema>;
+
+export const ScheduledSendStatusSchema = z.enum(["active", "paused", "finished", "cancelled"]);
+export type ScheduledSendStatus = z.infer<typeof ScheduledSendStatusSchema>;
+
+export const ScheduledSendScheduleKindSchema = z.enum(["once", "daily", "weekly", "monthly"]);
+export type ScheduledSendScheduleKind = z.infer<typeof ScheduledSendScheduleKindSchema>;
+
+export const ScheduledSendRunStatusSchema = z.enum([
+  "preparing",
+  "delivering",
+  "completed",
+  "failed",
+  "missed",
+  "cancelled",
+]);
+export type ScheduledSendRunStatus = z.infer<typeof ScheduledSendRunStatusSchema>;
+
+export const ScheduledSendRunTriggerSchema = z.enum(["schedule", "manual"]);
+export type ScheduledSendRunTrigger = z.infer<typeof ScheduledSendRunTriggerSchema>;
+
+export const ScheduledSendChatTypeSchema = z.enum(["group", "private"]);
+export type ScheduledSendChatType = z.infer<typeof ScheduledSendChatTypeSchema>;
+
+/**
+ * One flat object on the wire; the fields that apply depend on `kind` (once: run_at;
+ * daily: time; weekly: time + weekdays, 0 = Sunday; monthly: time + day_of_month 1..28).
+ * The bot stores it without nulls, so every field is optional.
+ */
+export const ScheduledSendScheduleSchema = z.object({
+  kind: ScheduledSendScheduleKindSchema,
+  run_at: z.string().nullable().optional(),
+  time: z.string().nullable().optional(),
+  weekdays: z.array(z.number()).nullable().optional(),
+  day_of_month: z.number().nullable().optional(),
+});
+export type ScheduledSendSchedule = z.infer<typeof ScheduledSendScheduleSchema>;
+
+export const ScheduledSendRunSchema = z.object({
+  id: z.string(),
+  scheduled_send_id: z.string(),
+  scheduled_for: z.string(),
+  trigger: ScheduledSendRunTriggerSchema,
+  status: ScheduledSendRunStatusSchema,
+  error: z.string().nullable(),
+  broadcast_id: z.string().nullable(),
+  counts: BroadcastCountsSchema,
+  created_at: z.string(),
+  started_at: z.string().nullable(),
+  finished_at: z.string().nullable(),
+});
+export type ScheduledSendRun = z.infer<typeof ScheduledSendRunSchema>;
+
+export const ScheduledSendRunTextSchema = z.object({
+  region: z.string().nullable(),
+  chat_type: ScheduledSendChatTypeSchema,
+  text: z.string().nullable(),
+  error: z.string().nullable(),
+});
+export type ScheduledSendRunText = z.infer<typeof ScheduledSendRunTextSchema>;
+
+export const ScheduledSendRunDetailSchema = ScheduledSendRunSchema.extend({
+  texts: z.array(ScheduledSendRunTextSchema),
+});
+export type ScheduledSendRunDetail = z.infer<typeof ScheduledSendRunDetailSchema>;
+
+export const ScheduledSendSchema = z.object({
+  id: z.string(),
+  number: z.number(),
+  name: z.string(),
+  content_type: ScheduledSendContentTypeSchema,
+  content: z.string(),
+  audience: ScheduledSendAudienceSchema,
+  chat_jids: z.array(z.string()).nullable(),
+  regions: z.array(z.string()).nullable(),
+  platforms: z.array(BroadcastPlatformSchema).nullable(),
+  schedule: ScheduledSendScheduleSchema,
+  timezone: z.string(),
+  schedule_description: z.string(),
+  status: ScheduledSendStatusSchema,
+  next_run_at: z.string().nullable(),
+  last_run: ScheduledSendRunSchema.nullable(),
+  created_by: z.string().nullable(),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+export type ScheduledSend = z.infer<typeof ScheduledSendSchema>;
+
+/** Read-only here: the recap is managed by /admin/recap/* and the weekly_recap_* settings. */
+export const WeeklyRecapSummarySchema = z.object({
+  enabled: z.boolean(),
+  weekday: z.number(),
+  hour: z.number(),
+  minute: z.number(),
+  timezone: z.string(),
+  default_prompt: z.string(),
+  groups: z.number(),
+  subscribers: z.number(),
+});
+export type WeeklyRecapSummary = z.infer<typeof WeeklyRecapSummarySchema>;
+
+export const ScheduledSendsResponseSchema = z.object({
+  scheduled_sends: z.array(ScheduledSendSchema),
+  total: z.number(),
+  limit: z.number(),
+  offset: z.number(),
+  weekly_recap: WeeklyRecapSummarySchema,
+  // The canonical region names a send accepts ([] when the bot can't read them) and the
+  // zone a new send is created in. Optional so an early build without them still parses.
+  regions: z.array(z.string()).optional(),
+  timezone: z.string().optional(),
+});
+export type ScheduledSendsResponse = z.infer<typeof ScheduledSendsResponseSchema>;
+
+export const ScheduledSendRunsResponseSchema = z.object({
+  runs: z.array(ScheduledSendRunSchema),
+  total: z.number(),
+  limit: z.number(),
+  offset: z.number(),
+});
+export type ScheduledSendRunsResponse = z.infer<typeof ScheduledSendRunsResponseSchema>;
+
+export const ScheduledSendPreviewSchema = BroadcastPreviewResponseSchema.extend({
+  audience: ScheduledSendAudienceSchema,
+  skipped_unknown_client: z.number().optional(),
+  skipped_duplicate: z.number().optional(),
+  unknown_chats: z.number().optional(),
+  opted_out_campaign: z.number().optional(),
+  private_region_unresolved: z.number().optional(),
+  estimated_agent_runs: z.number().optional(),
+  agent_runs_upper_bound: z.boolean().optional(),
+  next_runs: z.array(z.string()).optional(),
+  warnings: z.array(z.string()).optional(),
+  sample: z
+    .object({
+      region: z.string().nullable(),
+      chat_type: ScheduledSendChatTypeSchema,
+      text: z.string().nullable(),
+      error: z.string().nullable(),
+      prompt: z.string(),
+    })
+    .nullable()
+    .optional(),
+});
+export type ScheduledSendPreview = z.infer<typeof ScheduledSendPreviewSchema>;
+
+/** Mirrors the bot's limits (ScheduledSendFields + routes/scheduled_sends.py). */
+export const SCHEDULED_SEND_LIMITS = {
+  name: 120,
+  text: 3500,
+  prompt: 2000,
+  chatJids: 500,
+  regions: 50,
+  createdBy: 120,
+} as const;
 
 // GET /admin/broadcasts/{id}/recipients?status&limit&offset
 export const BroadcastRecipientSchema = z.object({

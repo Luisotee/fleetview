@@ -23,6 +23,12 @@ import {
   ProcessesSchema,
   PromptSchema,
   PromptSectionsSchema,
+  ScheduledSendPreviewSchema,
+  ScheduledSendRunDetailSchema,
+  ScheduledSendRunSchema,
+  ScheduledSendRunsResponseSchema,
+  ScheduledSendSchema,
+  ScheduledSendsResponseSchema,
   SettingsResponseSchema,
   UsersResponseSchema,
   WhatsAppLogoutResponseSchema,
@@ -53,6 +59,17 @@ import {
   type PromptChat,
   type PromptSections,
   type PromptSurface,
+  type ScheduledSend,
+  type ScheduledSendAudience,
+  type ScheduledSendChatType,
+  type ScheduledSendContentType,
+  type ScheduledSendPreview,
+  type ScheduledSendRun,
+  type ScheduledSendRunDetail,
+  type ScheduledSendRunsResponse,
+  type ScheduledSendSchedule,
+  type ScheduledSendStatus,
+  type ScheduledSendsResponse,
   type SettingValue,
   type SettingsResponse,
   type UsersResponse,
@@ -500,4 +517,117 @@ export function updateBugReport(
 export async function deleteBugReport(conn: BotConnection, id: string): Promise<void> {
   const res = await botFetch(conn, `/admin/bug-reports/${encodeURIComponent(id)}`, { method: "DELETE" });
   if (!res.ok) throw new BotApiError(res.status, await extractDetail(res));
+}
+
+// ── Scheduled sends ("Envios programados") ───────────────────────────────────
+// A bot that predates them answers 404 on all of these; the tab renders "unsupported".
+
+/** The editable fields, as the bot takes them on create, PATCH and preview. */
+export type ScheduledSendFields = {
+  name?: string;
+  content_type?: ScheduledSendContentType;
+  content?: string;
+  audience?: ScheduledSendAudience;
+  chat_jids?: string[] | null;
+  regions?: string[] | null;
+  platforms?: BroadcastPlatform[] | null;
+  schedule?: ScheduledSendSchedule;
+  status?: "active" | "paused";
+  created_by?: string | null;
+};
+
+const jsonInit = (method: string, body: unknown): RequestInit => ({
+  method,
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+const sendPath = (id: string) => `/admin/scheduled-sends/${encodeURIComponent(id)}`;
+
+export function listScheduledSends(
+  conn: BotConnection,
+  params: { status?: ScheduledSendStatus; limit?: number; offset?: number } = {},
+): Promise<ScheduledSendsResponse> {
+  // The answer carries the live region list, which the bot reads from its data API.
+  return botFetchJson(conn, "/admin/scheduled-sends", ScheduledSendsResponseSchema, {}, {
+    query: { status: params.status, limit: params.limit, offset: params.offset },
+    timeoutMs: 15_000,
+  });
+}
+
+export function getScheduledSend(conn: BotConnection, id: string): Promise<ScheduledSend> {
+  return botFetchJson(conn, sendPath(id), ScheduledSendSchema);
+}
+
+/** Re-sending the same `idempotency_key` returns the existing send (200), so a retry after a timeout is safe. */
+export function createScheduledSend(
+  conn: BotConnection,
+  body: ScheduledSendFields & { idempotency_key: string },
+): Promise<ScheduledSend> {
+  return botFetchJson(conn, "/admin/scheduled-sends", ScheduledSendSchema, jsonInit("POST", body), {
+    timeoutMs: 20_000,
+  });
+}
+
+export function updateScheduledSend(
+  conn: BotConnection,
+  id: string,
+  body: ScheduledSendFields,
+): Promise<ScheduledSend> {
+  return botFetchJson(conn, sendPath(id), ScheduledSendSchema, jsonInit("PATCH", body), { timeoutMs: 20_000 });
+}
+
+export type ScheduledSendControl = "pause" | "resume" | "cancel";
+
+/** The bot answers 409 when the current status doesn't allow it. */
+export function controlScheduledSend(
+  conn: BotConnection,
+  id: string,
+  action: ScheduledSendControl,
+): Promise<ScheduledSend> {
+  return botFetchJson(conn, `${sendPath(id)}/${action}`, ScheduledSendSchema, { method: "POST" });
+}
+
+/** "Send now": 202 with the new run; 409 while another run is in progress or for a cancelled send. */
+export function runScheduledSend(conn: BotConnection, id: string): Promise<ScheduledSendRun> {
+  return botFetchJson(conn, `${sendPath(id)}/run`, ScheduledSendRunSchema, { method: "POST" }, { timeoutMs: 20_000 });
+}
+
+export type ScheduledSendPreviewRequest = ScheduledSendFields & {
+  scheduled_send_id?: string;
+  generate?: boolean;
+  sample_region?: string;
+  sample_chat_type?: ScheduledSendChatType;
+};
+
+/**
+ * Who a send would reach and what it costs; with `generate`, the bot also runs the agent once
+ * for a sample text (up to two attempts under its own timeout), so that call gets minutes.
+ */
+export function previewScheduledSend(
+  conn: BotConnection,
+  body: ScheduledSendPreviewRequest,
+): Promise<ScheduledSendPreview> {
+  return botFetchJson(conn, "/admin/scheduled-sends/preview", ScheduledSendPreviewSchema, jsonInit("POST", body), {
+    timeoutMs: body.generate ? 150_000 : 30_000,
+  });
+}
+
+export function listScheduledSendRuns(
+  conn: BotConnection,
+  id: string,
+  params: { limit?: number; offset?: number } = {},
+): Promise<ScheduledSendRunsResponse> {
+  return botFetchJson(conn, `${sendPath(id)}/runs`, ScheduledSendRunsResponseSchema, {}, {
+    query: { limit: params.limit, offset: params.offset },
+  });
+}
+
+/** Rate-limit exempt on the bot, so active runs can be polled. */
+export function getScheduledSendRun(conn: BotConnection, runId: string): Promise<ScheduledSendRunDetail> {
+  return botFetchJson(
+    conn,
+    `/admin/scheduled-sends/runs/${encodeURIComponent(runId)}`,
+    ScheduledSendRunDetailSchema,
+  );
 }
