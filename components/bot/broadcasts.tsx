@@ -1,6 +1,7 @@
 "use client";
 
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useNow, useTranslations } from "next-intl";
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
@@ -28,6 +29,7 @@ import type {
   BroadcastRecipientStatus,
   BroadcastStatus,
 } from "@/lib/bot-api";
+import { KNOWN_WAIT_REASONS, laneEtas, sameDay } from "@/lib/broadcast-eta";
 import { cn, isKnown, newUuid, parseBotDate } from "@/lib/utils";
 
 /** Mirrors the bot's BroadcastCreateRequest.text max_length. */
@@ -67,6 +69,9 @@ const KNOWN_ERROR_CODES = [
   "user_deleted",
   "unknown_client",
   "not_whitelisted",
+  "opted_out_campaign",
+  "no_region",
+  "generation_failed",
 ] as const;
 
 const CONTROL_TOAST = {
@@ -117,12 +122,15 @@ export function Broadcasts({
   total: initialTotal,
   pageSize,
   platforms,
+  timeZone,
 }: {
   botId: string;
   initial: Broadcast[];
   total: number;
   pageSize: number;
   platforms: BroadcastPlatformsResponse["platforms"];
+  /** The bot's broadcast_timezone (IANA); every time on the tab renders in it. */
+  timeZone: string;
 }) {
   const t = useTranslations("Broadcasts");
   const common = useTranslations("Common");
@@ -156,7 +164,10 @@ export function Broadcasts({
   // its (now older) results instead of reverting the user's change.
   const controlSeq = useRef(0);
 
-  const active = items.find(isActive) ?? null;
+  // Only a manual broadcast blocks the composer: a scheduled send's delivery queues behind
+  // whatever is sending, and the bot no longer 409s a manual one because of it. Older bots
+  // never send scheduled_send_id, so they keep the old lock on any active broadcast.
+  const active = items.find((b) => isActive(b) && !b.scheduled_send_id) ?? null;
   const locked = !!active && !stale;
   const trimmed = text.trim();
   const cancelTarget = cancelTargetId ? (items.find((b) => b.id === cancelTargetId) ?? null) : null;
@@ -164,7 +175,7 @@ export function Broadcasts({
 
   const platformLabel = (p: BroadcastPlatform) => t(`platform.${p}`);
   const fmtDate = (iso: string | null) =>
-    iso ? f.dateTime(parseBotDate(iso), { dateStyle: "medium", timeStyle: "short" }) : "—";
+    iso ? f.dateTime(parseBotDate(iso), { dateStyle: "medium", timeStyle: "short", timeZone }) : "—";
 
   /** Merge a fresh first page in without dropping pages loaded via "Load more". */
   const refresh = useCallback(async (): Promise<boolean> => {
@@ -457,6 +468,7 @@ export function Broadcasts({
           <div className="flex items-center gap-3">
             <h3 className="text-[13.5px] font-semibold tracking-tight">{t("history")}</h3>
             <span className="font-mono text-[11.5px] text-[var(--fg-3)]">{f.number(total)}</span>
+            <span className="hidden text-[11.5px] text-[var(--fg-3)] sm:inline">{t("timesIn", { zone: timeZone })}</span>
           </div>
           <Button
             variant="ghost"
@@ -479,6 +491,8 @@ export function Broadcasts({
                 b={b}
                 busy={busyId === b.id}
                 fmtDate={fmtDate}
+                timeZone={timeZone}
+                sendsHref={`/bots/${botId}/scheduled-sends`}
                 platformLabel={platformLabel}
                 onPause={() => void control(b, "pause")}
                 onResume={() => void control(b, "resume")}
@@ -579,6 +593,8 @@ function BroadcastRow({
   b,
   busy,
   fmtDate,
+  timeZone,
+  sendsHref,
   platformLabel,
   onPause,
   onResume,
@@ -588,6 +604,8 @@ function BroadcastRow({
   b: Broadcast;
   busy: boolean;
   fmtDate: (iso: string | null) => string;
+  timeZone: string;
+  sendsHref: string;
   platformLabel: (p: BroadcastPlatform) => string;
   onPause: () => void;
   onResume: () => void;
@@ -611,6 +629,14 @@ function BroadcastRow({
               {t(`status.${b.status}`)}
             </Badge>
             {reason && <span className="text-[11.5px] text-[#fcd34d]">{reason}</span>}
+            {b.scheduled_send_id && (
+              <Link href={sendsHref} className="transition-opacity hover:opacity-80">
+                <Badge tone="accent">
+                  <Icon name="clock" size={11} />
+                  {t("fromScheduledSend")}
+                </Badge>
+              </Link>
+            )}
             <span className="text-[11.5px] text-[var(--fg-3)]">
               {t(`audience.${b.audience}`)} · {b.platforms.map(platformLabel).join(", ")}
             </span>
@@ -671,6 +697,53 @@ function BroadcastRow({
           ))}
         </div>
       )}
+      <NextMessage b={b} timeZone={timeZone} platformLabel={platformLabel} />
+    </div>
+  );
+}
+
+/**
+ * "Next message ~09:00 · waiting for the send window", per waiting lane of a running
+ * broadcast, in the bot's zone. The 5 s poll refreshes the fields; `now` ticks for the
+ * relative part. Nothing while the lane sends, or on bots that predate the fields.
+ */
+function NextMessage({
+  b,
+  timeZone,
+  platformLabel,
+}: {
+  b: Broadcast;
+  timeZone: string;
+  platformLabel: (p: BroadcastPlatform) => string;
+}) {
+  const t = useTranslations("Broadcasts");
+  const f = useFormatter();
+  const now = useNow({ updateInterval: 15_000 });
+  const etas = laneEtas(b);
+  if (etas.length === 0) return null;
+  const many = b.per_platform.length > 1;
+
+  return (
+    <div className="mt-1.5 space-y-0.5">
+      {etas.map((e) => {
+        const time = f.dateTime(
+          e.at,
+          sameDay(e.at, now, timeZone)
+            ? { timeStyle: "short", timeZone }
+            : { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone },
+        );
+        const soon = e.at.getTime() - now.getTime() < 3_600_000;
+        const reason = e.reason ? (isKnown(KNOWN_WAIT_REASONS, e.reason) ? t(`waitingFor.${e.reason}`) : e.reason) : null;
+        return (
+          <div key={e.platform} className="flex flex-wrap items-center gap-1.5 text-[12px] text-[var(--fg-1)]">
+            <Icon name="clock" size={12} className="text-[#a8c0ff]" />
+            {many && <span className="text-[var(--fg-3)]">{platformLabel(e.platform)}:</span>}
+            <span>{t("nextMessage", { time })}</span>
+            {soon && <span className="text-[var(--fg-3)]">({f.relativeTime(e.at, now)})</span>}
+            {reason && <span className="text-[var(--fg-2)]">· {reason}</span>}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -754,7 +827,7 @@ function PreviewBody({
   );
 }
 
-function RecipientsModal({
+export function RecipientsModal({
   botId,
   broadcast,
   onClose,

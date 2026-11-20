@@ -1,6 +1,6 @@
 import "server-only";
 
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { cache } from "react";
 
 import type { BotConnection } from "./bot-api";
@@ -150,6 +150,7 @@ function toClientPromptVersion(row: PromptVersionRow): PromptVersion {
     isOverridden: row.isOverridden,
     action: row.action as PromptVersionAction,
     note: row.note,
+    section: row.section,
     author: row.author,
     createdAt: row.createdAt.toISOString(),
   };
@@ -161,6 +162,8 @@ export type RecordPromptVersionInput = {
   isOverridden: boolean;
   action: PromptVersionAction;
   note: string | null;
+  /** Section key; omitted/null = a whole-prompt version. */
+  section?: string | null;
   author: string;
 };
 
@@ -197,6 +200,7 @@ export async function recordPromptVersion(input: RecordPromptVersionInput): Prom
           isOverridden: input.isOverridden,
           action: input.action,
           note: input.note,
+          section: input.section ?? null,
           author: input.author,
         })
         .returning();
@@ -208,12 +212,25 @@ export async function recordPromptVersion(input: RecordPromptVersionInput): Prom
   }
 }
 
-/** Most-recent-first history for a bot (capped — admin tool, not an archive). */
-export async function listPromptVersions(botId: string, limit = 50): Promise<PromptVersion[]> {
+/**
+ * Most-recent-first history for a bot (capped — admin tool, not an archive). `whole` lists
+ * the legacy whole-prompt versions (section IS NULL, every row from before sections);
+ * `sections` lists every section's versions in one query, which the editor splits by key.
+ */
+export async function listPromptVersions(
+  botId: string,
+  scope: "whole" | "sections" = "whole",
+  limit = scope === "whole" ? 50 : 200,
+): Promise<PromptVersion[]> {
   const rows = await db
     .select()
     .from(promptVersions)
-    .where(eq(promptVersions.botId, botId))
+    .where(
+      and(
+        eq(promptVersions.botId, botId),
+        scope === "whole" ? isNull(promptVersions.section) : isNotNull(promptVersions.section),
+      ),
+    )
     .orderBy(desc(promptVersions.version))
     .limit(limit);
   return rows.map(toClientPromptVersion);

@@ -4,7 +4,9 @@ import { notFound } from "next/navigation";
 import { ApiErrorCard } from "@/components/bot/api-error";
 import { Broadcasts } from "@/components/bot/broadcasts";
 import { EmptyState } from "@/components/primitives";
-import { getBroadcastPlatforms, listBroadcasts, tryBot } from "@/lib/bot-api";
+import { getBroadcastPlatforms, getSettings, listBroadcasts, tryBot } from "@/lib/bot-api";
+import { pickTimeZone } from "@/lib/broadcast-eta";
+import { settingString } from "@/lib/settings-shared";
 import { getAuthorizedConnection, getVisibleBot } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
@@ -17,12 +19,15 @@ export default async function BroadcastsPage({ params }: { params: Promise<{ bot
   if (!bot) notFound();
 
   const conn = await getAuthorizedConnection(botId);
-  const [list, platforms] = conn
+  const [list, platforms, settings] = conn
     ? await Promise.all([
         tryBot(() => listBroadcasts(conn, { limit: PAGE_SIZE, offset: 0 })),
         tryBot(() => getBroadcastPlatforms(conn)),
+        // Only for the bot's time zone: times render in broadcast_timezone (the zone of the
+        // send window), not the server's. Unreadable → UTC.
+        tryBot(() => getSettings(conn)),
       ])
-    : [null, null];
+    : [null, null, null];
 
   if (!list || !list.ok) {
     const t = await getTranslations("Broadcasts");
@@ -53,6 +58,7 @@ export default async function BroadcastsPage({ params }: { params: Promise<{ bot
       // Unreachable platform probe → no toggles; sending with none selected lets the bot
       // use whatever it can reach, and it answers 503 if that's nothing.
       platforms={platforms?.ok ? platforms.data.platforms : []}
+      timeZone={pickTimeZone(settings?.ok ? settingString(settings.data.settings, "broadcast_timezone") : null)}
     />
   );
 }

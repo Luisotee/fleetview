@@ -12,6 +12,7 @@ import {
   BugReportDetailSchema,
   BugReportsResponseSchema,
   ContactSchema,
+  EffectivePromptSchema,
   HealthRawSchema,
   KbBatchUploadResponseSchema,
   KbDeleteResponseSchema,
@@ -19,7 +20,15 @@ import {
   KbUploadResponseSchema,
   MessagesResponseSchema,
   OverviewSchema,
+  ProcessesSchema,
   PromptSchema,
+  PromptSectionsSchema,
+  ScheduledSendPreviewSchema,
+  ScheduledSendRunDetailSchema,
+  ScheduledSendRunSchema,
+  ScheduledSendRunsResponseSchema,
+  ScheduledSendSchema,
+  ScheduledSendsResponseSchema,
   SettingsResponseSchema,
   UsersResponseSchema,
   WhatsAppLogoutResponseSchema,
@@ -37,6 +46,7 @@ import {
   type BugReportStatus,
   type BugReportsResponse,
   type Contact,
+  type EffectivePrompt,
   type HealthRaw,
   type KbBatchUploadResponse,
   type KbDeleteResponse,
@@ -44,7 +54,22 @@ import {
   type KbUploadResponse,
   type MessagesResponse,
   type Overview,
+  type Processes,
   type Prompt,
+  type PromptChat,
+  type PromptSections,
+  type PromptSurface,
+  type ScheduledSend,
+  type ScheduledSendAudience,
+  type ScheduledSendChatType,
+  type ScheduledSendContentType,
+  type ScheduledSendPreview,
+  type ScheduledSendRun,
+  type ScheduledSendRunDetail,
+  type ScheduledSendRunsResponse,
+  type ScheduledSendSchedule,
+  type ScheduledSendStatus,
+  type ScheduledSendsResponse,
   type SettingValue,
   type SettingsResponse,
   type UsersResponse,
@@ -129,6 +154,19 @@ export const getContact = cache(async (conn: BotConnection): Promise<Contact | n
   }
 });
 
+/**
+ * Run an optional route: a bot that predates it answers 404, which reads as `null`
+ * ("unsupported") instead of an error. Every other failure throws as usual.
+ */
+export async function orNullOn404<T>(fn: () => Promise<T>): Promise<T | null> {
+  try {
+    return await fn();
+  } catch (err) {
+    if (err instanceof BotApiError && err.status === 404) return null;
+    throw err;
+  }
+}
+
 export function getOverview(conn: BotConnection): Promise<Overview> {
   return botFetchJson(conn, "/admin/overview", OverviewSchema);
 }
@@ -148,6 +186,61 @@ export function putPrompt(conn: BotConnection, content: string): Promise<Prompt>
 
 export function deletePrompt(conn: BotConnection): Promise<Prompt> {
   return botFetchJson(conn, "/admin/prompt", PromptSchema, { method: "DELETE" });
+}
+
+export type EffectivePromptQuery = {
+  chat?: PromptChat;
+  surface?: PromptSurface;
+  /** Render for a real user, by any of their chat ids (the bot resolves it like /admin/users/{jid}). */
+  jid?: string;
+};
+
+/**
+ * The instructions the model gets, built by the bot's own hooks (optional route: null on
+ * an older bot). It runs every instruction hook, so it gets more room than a plain read.
+ * A `jid` the bot doesn't know answers 404 too, so callers that pass one must tell the
+ * two apart by first checking the route exists (see the Prompt page).
+ */
+export function getEffectivePrompt(
+  conn: BotConnection,
+  query: EffectivePromptQuery = {},
+): Promise<EffectivePrompt> {
+  return botFetchJson(conn, "/admin/prompt/effective", EffectivePromptSchema, {}, {
+    query: { chat: query.chat, surface: query.surface, jid: query.jid },
+    timeoutMs: 15_000,
+  });
+}
+
+export function getPromptSections(conn: BotConnection): Promise<PromptSections> {
+  return botFetchJson(conn, "/admin/prompt/sections", PromptSectionsSchema);
+}
+
+/**
+ * Save one section's override. `base_hash` is the `default_hash` the editor showed; the bot
+ * answers 409 when the code default changed since. Content equal to the default deletes the
+ * override, and "" leaves the section out of the prompt.
+ */
+export function putPromptSection(
+  conn: BotConnection,
+  key: string,
+  body: { content: string; base_hash: string },
+): Promise<PromptSections> {
+  return botFetchJson(conn, `/admin/prompt/sections/${encodeURIComponent(key)}`, PromptSectionsSchema, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+export function deletePromptSection(conn: BotConnection, key: string): Promise<PromptSections> {
+  return botFetchJson(conn, `/admin/prompt/sections/${encodeURIComponent(key)}`, PromptSectionsSchema, {
+    method: "DELETE",
+  });
+}
+
+// ── Processes ────────────────────────────────────────────────────────────────
+export function getProcesses(conn: BotConnection): Promise<Processes> {
+  return botFetchJson(conn, "/admin/processes", ProcessesSchema);
 }
 
 // ── Settings ─────────────────────────────────────────────────────────────────
@@ -424,4 +517,117 @@ export function updateBugReport(
 export async function deleteBugReport(conn: BotConnection, id: string): Promise<void> {
   const res = await botFetch(conn, `/admin/bug-reports/${encodeURIComponent(id)}`, { method: "DELETE" });
   if (!res.ok) throw new BotApiError(res.status, await extractDetail(res));
+}
+
+// ── Scheduled sends ("Envios programados") ───────────────────────────────────
+// A bot that predates them answers 404 on all of these; the tab renders "unsupported".
+
+/** The editable fields, as the bot takes them on create, PATCH and preview. */
+export type ScheduledSendFields = {
+  name?: string;
+  content_type?: ScheduledSendContentType;
+  content?: string;
+  audience?: ScheduledSendAudience;
+  chat_jids?: string[] | null;
+  regions?: string[] | null;
+  platforms?: BroadcastPlatform[] | null;
+  schedule?: ScheduledSendSchedule;
+  status?: "active" | "paused";
+  created_by?: string | null;
+};
+
+const jsonInit = (method: string, body: unknown): RequestInit => ({
+  method,
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+const sendPath = (id: string) => `/admin/scheduled-sends/${encodeURIComponent(id)}`;
+
+export function listScheduledSends(
+  conn: BotConnection,
+  params: { status?: ScheduledSendStatus; limit?: number; offset?: number } = {},
+): Promise<ScheduledSendsResponse> {
+  // The answer carries the live region list, which the bot reads from its data API.
+  return botFetchJson(conn, "/admin/scheduled-sends", ScheduledSendsResponseSchema, {}, {
+    query: { status: params.status, limit: params.limit, offset: params.offset },
+    timeoutMs: 15_000,
+  });
+}
+
+export function getScheduledSend(conn: BotConnection, id: string): Promise<ScheduledSend> {
+  return botFetchJson(conn, sendPath(id), ScheduledSendSchema);
+}
+
+/** Re-sending the same `idempotency_key` returns the existing send (200), so a retry after a timeout is safe. */
+export function createScheduledSend(
+  conn: BotConnection,
+  body: ScheduledSendFields & { idempotency_key: string },
+): Promise<ScheduledSend> {
+  return botFetchJson(conn, "/admin/scheduled-sends", ScheduledSendSchema, jsonInit("POST", body), {
+    timeoutMs: 20_000,
+  });
+}
+
+export function updateScheduledSend(
+  conn: BotConnection,
+  id: string,
+  body: ScheduledSendFields,
+): Promise<ScheduledSend> {
+  return botFetchJson(conn, sendPath(id), ScheduledSendSchema, jsonInit("PATCH", body), { timeoutMs: 20_000 });
+}
+
+export type ScheduledSendControl = "pause" | "resume" | "cancel";
+
+/** The bot answers 409 when the current status doesn't allow it. */
+export function controlScheduledSend(
+  conn: BotConnection,
+  id: string,
+  action: ScheduledSendControl,
+): Promise<ScheduledSend> {
+  return botFetchJson(conn, `${sendPath(id)}/${action}`, ScheduledSendSchema, { method: "POST" });
+}
+
+/** "Send now": 202 with the new run; 409 while another run is in progress or for a cancelled send. */
+export function runScheduledSend(conn: BotConnection, id: string): Promise<ScheduledSendRun> {
+  return botFetchJson(conn, `${sendPath(id)}/run`, ScheduledSendRunSchema, { method: "POST" }, { timeoutMs: 20_000 });
+}
+
+export type ScheduledSendPreviewRequest = ScheduledSendFields & {
+  scheduled_send_id?: string;
+  generate?: boolean;
+  sample_region?: string;
+  sample_chat_type?: ScheduledSendChatType;
+};
+
+/**
+ * Who a send would reach and what it costs; with `generate`, the bot also runs the agent once
+ * for a sample text (up to two attempts under its own timeout), so that call gets minutes.
+ */
+export function previewScheduledSend(
+  conn: BotConnection,
+  body: ScheduledSendPreviewRequest,
+): Promise<ScheduledSendPreview> {
+  return botFetchJson(conn, "/admin/scheduled-sends/preview", ScheduledSendPreviewSchema, jsonInit("POST", body), {
+    timeoutMs: body.generate ? 150_000 : 30_000,
+  });
+}
+
+export function listScheduledSendRuns(
+  conn: BotConnection,
+  id: string,
+  params: { limit?: number; offset?: number } = {},
+): Promise<ScheduledSendRunsResponse> {
+  return botFetchJson(conn, `${sendPath(id)}/runs`, ScheduledSendRunsResponseSchema, {}, {
+    query: { limit: params.limit, offset: params.offset },
+  });
+}
+
+/** Rate-limit exempt on the bot, so active runs can be polled. */
+export function getScheduledSendRun(conn: BotConnection, runId: string): Promise<ScheduledSendRunDetail> {
+  return botFetchJson(
+    conn,
+    `/admin/scheduled-sends/runs/${encodeURIComponent(runId)}`,
+    ScheduledSendRunDetailSchema,
+  );
 }

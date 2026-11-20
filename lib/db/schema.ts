@@ -94,6 +94,9 @@ export const promptVersions = pgTable(
     // 'save' | 'revert' | 'restore'
     action: text("action").notNull(),
     note: text("note"),
+    // The prompt section this version belongs to (a bot's /admin/prompt/sections key);
+    // null = the whole prompt (the legacy editor, and every row from before sections).
+    section: text("section"),
     author: text("author").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },

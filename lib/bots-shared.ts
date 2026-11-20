@@ -45,6 +45,8 @@ export type PromptVersion = {
   isOverridden: boolean;
   action: PromptVersionAction;
   note: string | null;
+  /** The bot's prompt section key, or null for a whole-prompt version (the legacy editor). */
+  section: string | null;
   author: string;
   createdAt: string;
 };

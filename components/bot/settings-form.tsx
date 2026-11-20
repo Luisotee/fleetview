@@ -1,13 +1,17 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useFormatter, useNow, useTranslations } from "next-intl";
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/button";
 import { Icon } from "@/components/icon";
+import { Notice } from "@/components/bot/controls";
+import { Badge } from "@/components/primitives";
 import { patchSettingsAction, resetSettingAction } from "@/lib/actions/settings";
-import type { Setting, SettingValue } from "@/lib/bot-api";
+import type { Processes, Setting, SettingValue } from "@/lib/bot-api";
+import { processValueRows } from "@/lib/settings-shared";
+import { parseBotDate } from "@/lib/utils";
 
 const WHITELIST_KEY = "whitelist_phones";
 
@@ -234,6 +238,7 @@ function SettingRow({
           {changed && (
             <span className="text-[10.5px] font-semibold uppercase tracking-wider text-amber-300">· {t("pending")}</span>
           )}
+          {item.restart_pending && <Badge tone="warn">{t("restartPending")}</Badge>}
         </div>
         <div className="mt-1 max-w-2xl text-[12.5px] leading-relaxed text-[var(--fg-2)]">{item.description}</div>
 
@@ -268,6 +273,8 @@ function SettingRow({
           </div>
         )}
 
+        <ProcessValues item={item} />
+
         {!item.hot && !item.secret && (
           <div className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] text-[var(--fg-3)]">
             <Icon name="alertCircle" size={11} /> {t("readOnlyNote")}
@@ -282,7 +289,106 @@ function SettingRow({
   );
 }
 
-export function SettingsForm({ botId, initial }: { botId: string; initial: Setting[] }) {
+/**
+ * What each live process holds for this setting (bots with process heartbeats). Shown when
+ * the processes disagree, or for a restart-only setting, where a process keeps the value it
+ * read at startup.
+ */
+function ProcessValues({ item }: { item: Setting }) {
+  const t = useTranslations("Settings");
+  const f = useFormatter();
+  const now = useNow();
+  const rows = processValueRows(item.processes, { value: item.value, hot: item.hot, secret: item.secret === true });
+  if (rows.length === 0 || (item.hot && !rows.some((r) => r.stale))) return null;
+  return (
+    <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-[11.5px] text-[var(--fg-3)]">
+      {rows.map((r) => (
+        <span key={`${r.process}:${r.instance}`} className={r.stale ? "text-amber-300/90" : undefined}>
+          {r.process}
+          {rows.filter((x) => x.process === r.process).length > 1 && <span className="text-[var(--fg-3)]">@{r.instance.slice(0, 8)}</span>}
+          : <span className={r.stale ? undefined : "text-[var(--fg-2)]"}>{fmtVal(r.value, item.type)}</span>
+          {r.stale && (
+            <span>
+              {" "}
+              ({t("staleProcess", { since: f.relativeTime(parseBotDate(r.started_at), now) })})
+            </span>
+          )}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** Live processes from their heartbeats: what runs, since when, on which prompt code. */
+function ProcessesCard({ processes }: { processes: Processes }) {
+  const t = useTranslations("Settings");
+  const f = useFormatter();
+  const now = useNow();
+  return (
+    <div className="card overflow-hidden">
+      <div className="hairline-b flex items-center justify-between px-5 py-3">
+        <h3 className="text-[13.5px] font-semibold tracking-tight">{t("processesTitle")}</h3>
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--fg-3)]">
+          {t("processesCount", { count: processes.processes.length })}
+        </span>
+      </div>
+      {processes.prompt_code_mismatch && (
+        <div className="hairline-b px-5 py-3">
+          <Notice tone="bad" icon="alert">
+            {t("promptCodeMismatch")}
+          </Notice>
+        </div>
+      )}
+      {processes.processes.length === 0 ? (
+        <div className="px-5 py-4 text-[12.5px] text-[var(--fg-3)]">{t("noProcesses")}</div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-[12.5px]">
+            <thead>
+              <tr className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--fg-3)]">
+                <th className="px-5 py-2 text-left">{t("colProcess")}</th>
+                <th className="px-3 py-2 text-left">{t("colInstance")}</th>
+                <th className="px-3 py-2 text-left">{t("colStarted")}</th>
+                <th className="px-3 py-2 text-left">{t("colLastSeen")}</th>
+                <th className="px-5 py-2 text-left">{t("colPromptCode")}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--line)]">
+              {processes.processes.map((p) => (
+                <tr key={`${p.process}:${p.instance}:${p.pid}`}>
+                  <td className="px-5 py-2 font-mono font-semibold">{p.process}</td>
+                  <td className="px-3 py-2 font-mono text-[var(--fg-2)]">
+                    {p.instance} <span className="text-[var(--fg-3)]">· pid {p.pid}</span>
+                  </td>
+                  <td className="px-3 py-2 text-[var(--fg-2)]" title={p.started_at}>
+                    {f.relativeTime(parseBotDate(p.started_at), now)}
+                  </td>
+                  <td className="px-3 py-2 text-[var(--fg-2)]" title={p.last_seen_at}>
+                    {f.relativeTime(parseBotDate(p.last_seen_at), now)}
+                  </td>
+                  <td className="px-5 py-2 font-mono text-[var(--fg-2)]" title={p.prompt_code_hash}>
+                    {p.prompt_code_hash.slice(0, 10)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function SettingsForm({
+  botId,
+  initial,
+  processes = null,
+}: {
+  botId: string;
+  initial: Setting[];
+  /** From /admin/processes; null on bots without process heartbeats. */
+  processes?: Processes | null;
+}) {
   const [items, setItems] = useState<Setting[]>(initial);
   const [pending, setPending] = useState<Record<string, SettingValue>>({});
   const [saving, startTransition] = useTransition();
@@ -356,6 +462,7 @@ export function SettingsForm({ botId, initial }: { botId: string; initial: Setti
   return (
     <div className="mx-auto max-w-[1200px] px-4 pb-32 pt-6 md:px-6">
       <div className="space-y-5">
+        {processes && <ProcessesCard processes={processes} />}
         {groups.map(([cat, settings]) => (
           <div key={cat} className="card overflow-hidden">
             <div className="hairline-b flex items-center justify-between px-5 py-3">
