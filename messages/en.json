@@ -307,7 +307,14 @@
     "currentCol": "Current",
     "diffIdentical": "No differences",
     "restore": "Restore this version",
-    "restoredToast": "Restored v{version} — applies on the bot's next reply"
+    "restoredToast": "Restored v{version} — applies on the bot's next reply",
+    "staleStatus": "saved override ignored · the code default changed since it was saved",
+    "sectionsOverridden": "Sections overridden",
+    "noteWholeReplacesSections": "Saving here replaces every section with this text, until the code default changes. Prefer the Sections view.",
+    "clearWhole": "Clear whole-prompt override",
+    "wholeOverrideStatus": "whole-prompt override · replaces every section",
+    "sectionsOverriddenStatus": "{count, plural, one {# section overridden} other {# sections overridden}} · see the Sections view",
+    "wholeClearedToast": "Whole-prompt override cleared · section overrides still apply"
   },
   "Settings": {
     "loadError": "Couldn't load runtime settings",
@@ -330,7 +337,18 @@
     "discard": "Discard",
     "saveChanges": "Save changes",
     "resetToast": "Reset \"{key}\" to default",
-    "patchedToast": "{count, plural, one {Patched # setting · applied live} other {Patched # settings · applied live}}"
+    "patchedToast": "{count, plural, one {Patched # setting · applied live} other {Patched # settings · applied live}}",
+    "restartPending": "Restart pending",
+    "staleProcess": "started {since}, needs a restart",
+    "processesTitle": "Processes",
+    "processesCount": "{count, plural, one {# live} other {# live}}",
+    "promptCodeMismatch": "The live processes run different prompt code: one of them wasn't redeployed. Redeploy so the model gets what the Prompt tab shows.",
+    "noProcesses": "No live heartbeats right now (Redis down, or the processes predate heartbeats).",
+    "colProcess": "Process",
+    "colInstance": "Instance",
+    "colStarted": "Started",
+    "colLastSeen": "Last seen",
+    "colPromptCode": "Prompt code"
   },
   "Login": {
     "title": "Sign in",
@@ -462,7 +480,9 @@
     "passwordTooLong": "Password is too long",
     "passwordsDontMatch": "Passwords don't match",
     "useChangePassword": "Use \"Change password\" to update your own password",
-    "versionNotFound": "That prompt version no longer exists"
+    "versionNotFound": "That prompt version no longer exists",
+    "sectionNotFound": "That prompt section no longer exists on the bot",
+    "userNotFound": "The bot doesn't know that chat"
   },
   "Broadcasts": {
     "loadError": "Couldn't load broadcasts",
@@ -640,5 +660,85 @@
     },
     "deletedToast": "Report deleted",
     "conflict": "Another open report already tracks this error. Resolve or ignore that one first."
+  },
+  "PromptWorkspace": {
+    "viewLabel": "View",
+    "view": {
+      "effective": "Effective",
+      "sections": "Sections",
+      "whole": "Whole prompt (legacy)"
+    },
+    "viewHint": {
+      "effective": "Exactly what the model gets on each message, built by the bot's own code. Read-only.",
+      "sections": "Edit one section at a time. Sections you don't touch always follow the code.",
+      "whole": "The old editor: one text that replaces every section, until the code default changes."
+    },
+    "chatLabel": "Chat",
+    "chat": {
+      "private": "Private",
+      "group": "Group"
+    },
+    "surfaceLabel": "Channel",
+    "surface": {
+      "whatsapp": "WhatsApp",
+      "telegram": "Telegram",
+      "web": "Web"
+    },
+    "userLabel": "Render for a chat (optional)",
+    "userPlaceholder": "Chat id, e.g. 5591999999999@s.whatsapp.net",
+    "userNote": "Leave empty for a sample chat. With a chat, its memory and account state are included.",
+    "userNoteSet": "Chat and channel come from this chat.",
+    "render": "Render",
+    "loadError": "Couldn't build the effective prompt",
+    "unsupported": "This bot can't show its effective prompt yet.",
+    "codeMismatch": "The bot's processes run different prompt code (for example, the worker wasn't redeployed with the api). What you see here may not be what the model gets. Redeploy both.",
+    "effectiveTitle": "Effective prompt",
+    "chars": "{count, plural, one {# char} other {# chars}}",
+    "tokens": "~{count} tokens",
+    "blocks": "{count, plural, one {# block} other {# blocks}}",
+    "codeHash": "code {hash}",
+    "generatedAt": "built at {date}",
+    "copy": "Copy",
+    "copiedToast": "Copied the effective prompt",
+    "source": {
+      "code": "Code",
+      "override": "Override"
+    },
+    "staleOverride": "Override paused",
+    "emptyBlock": "adds nothing for this chat",
+    "editSection": "Edit",
+    "status": {
+      "default": "Default",
+      "override": "Override",
+      "stale": "Stale"
+    },
+    "noSections": "This bot reports no prompt sections.",
+    "unsaved": "unsaved",
+    "overrideSince": "your text since {date}",
+    "followsCode": "follows the code default",
+    "discard": "Discard",
+    "useDefault": "Use the default",
+    "keepMine": "Keep mine",
+    "save": "Save",
+    "review": "Review",
+    "staleNotice": "The code default of this section changed after your text was saved, so the bot is using the new default. Your text is kept: review the difference and choose.",
+    "operatorPlaceholder": "Extra instructions added after the built-in prompt (empty = none).",
+    "emptyOmits": "empty: the section is left out of the prompt",
+    "equalsDefault": "same as the default: saving clears the override",
+    "howTitle": "How sections work",
+    "howBody": "Your text applies only while the code default it was based on is unchanged. When a deploy changes that default, the bot switches to the new default and flags your text as stale, so a code change is never hidden behind an old copy.",
+    "wholeActive": "A whole-prompt override is active and replaces every section: section edits change nothing until it's cleared.",
+    "wholeStale": "A whole-prompt override is saved but ignored, because the code default changed since it was saved.",
+    "clearWhole": "Clear it",
+    "wholeClearedToast": "Whole-prompt override cleared",
+    "conflictTitleStale": "The code default changed",
+    "conflictTitle409": "The code default changed while you were editing",
+    "conflictHint": "Left: your text. Right: the new code default. Use the default to follow the code, or keep yours on top of the new default.",
+    "mineCol": "Your text",
+    "newDefaultCol": "New default",
+    "conflictToast": "The section's default changed in the code. Review the difference.",
+    "savedToast": "Section saved · applies on the bot's next reply",
+    "resetToast": "Section back to the code default",
+    "restoredToast": "Section version restored"
   }
 }

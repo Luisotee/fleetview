@@ -47,8 +47,95 @@ export const PromptSchema = z.object({
   is_overridden: z.boolean(),
   default_length: z.number(),
   updated_at: z.string().nullable(),
+  // Added with prompt sections (curupira first); older bots omit both.
+  // stale: a whole-prompt override exists but is ignored, because the code default changed.
+  stale: z.boolean().optional(),
+  sections_overridden: z.number().optional(),
 });
 export type Prompt = z.infer<typeof PromptSchema>;
+
+// GET /admin/prompt/effective?chat&surface&jid|user_id — the exact instructions the model
+// gets, built by the bot's own hooks. Optional route: older bots answer 404. The enums are
+// closed by contract; they live only on this endpoint, so a drift shows this view's error
+// card and never blanks the legacy editor.
+export const PromptChatSchema = z.enum(["private", "group"]);
+export type PromptChat = z.infer<typeof PromptChatSchema>;
+export const PromptSurfaceSchema = z.enum(["whatsapp", "telegram", "web"]);
+export type PromptSurface = z.infer<typeof PromptSurfaceSchema>;
+
+export const PromptBlockSchema = z.object({
+  // "section:<key>", "hook:<function name>" or "whole_override".
+  key: z.string(),
+  kind: z.enum(["section", "hook"]),
+  title: z.string(),
+  content: z.string(),
+  source: z.enum(["code", "override"]),
+  editable: z.boolean(),
+  stale_override: z.boolean(),
+});
+export type PromptBlock = z.infer<typeof PromptBlockSchema>;
+
+export const EffectivePromptSchema = z.object({
+  content: z.string(),
+  length: z.number(),
+  chat: PromptChatSchema,
+  surface: PromptSurfaceSchema,
+  user_id: z.string().nullable(),
+  prompt_code_hash: z.string(),
+  generated_at: z.string(),
+  blocks: z.array(PromptBlockSchema),
+});
+export type EffectivePrompt = z.infer<typeof EffectivePromptSchema>;
+
+// GET /admin/prompt/sections; PUT/DELETE /admin/prompt/sections/{key} answer the same shape.
+export const PromptSectionStatusSchema = z.enum(["default", "override", "stale"]);
+export type PromptSectionStatus = z.infer<typeof PromptSectionStatusSchema>;
+
+export const PromptSectionSchema = z.object({
+  key: z.string(),
+  title: z.string(),
+  default: z.string(),
+  default_hash: z.string(),
+  override: z.string().nullable(),
+  override_base_hash: z.string().nullable(),
+  override_updated_at: z.string().nullable(),
+  // stale = the override is paused because the code default changed since it was saved.
+  status: PromptSectionStatusSchema,
+  effective: z.string(),
+});
+export type PromptSection = z.infer<typeof PromptSectionSchema>;
+
+export const PromptSectionsSchema = z.object({
+  sections: z.array(PromptSectionSchema),
+  whole_override: z.object({
+    active: z.boolean(),
+    stale: z.boolean(),
+    updated_at: z.string().nullable(),
+  }),
+});
+export type PromptSections = z.infer<typeof PromptSectionsSchema>;
+
+/** Mirrors the bot's PromptSectionUpdate.content max_length. */
+export const PROMPT_SECTION_MAX = 100_000;
+
+// ── Processes ────────────────────────────────────────────────────────────────
+// GET /admin/processes — live Python processes from their Redis heartbeats. Optional
+// route (404 on older bots). `process` is an open string ("api" | "worker" today).
+export const ProcessInfoSchema = z.object({
+  process: z.string(),
+  instance: z.string(),
+  pid: z.number(),
+  started_at: z.string(),
+  last_seen_at: z.string(),
+  prompt_code_hash: z.string(),
+});
+export type ProcessInfo = z.infer<typeof ProcessInfoSchema>;
+
+export const ProcessesSchema = z.object({
+  processes: z.array(ProcessInfoSchema),
+  prompt_code_mismatch: z.boolean(),
+});
+export type Processes = z.infer<typeof ProcessesSchema>;
 
 // ── Settings ─────────────────────────────────────────────────────────────────
 // GET /admin/settings -> { settings: [...] }
@@ -70,8 +157,22 @@ export const SettingSchema = z.object({
   description: z.string(),
   choices: z.array(z.string()).nullable().optional(),
   secret: z.boolean(),
+  // Added with process heartbeats; older bots omit both. `processes` is [] when no
+  // heartbeat is live. restart_pending: a restart-only setting whose live processes disagree.
+  processes: z
+    .array(
+      z.object({
+        process: z.string(),
+        instance: z.string(),
+        value: SettingValueSchema,
+        started_at: z.string(),
+      }),
+    )
+    .optional(),
+  restart_pending: z.boolean().optional(),
 });
 export type Setting = z.infer<typeof SettingSchema>;
+export type SettingProcessValue = NonNullable<Setting["processes"]>[number];
 
 export const SettingsResponseSchema = z.object({
   settings: z.array(SettingSchema),

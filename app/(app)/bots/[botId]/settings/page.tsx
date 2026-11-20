@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 
 import { ApiErrorCard } from "@/components/bot/api-error";
 import { SettingsForm } from "@/components/bot/settings-form";
-import { getSettings, tryBot } from "@/lib/bot-api";
+import { getProcesses, getSettings, orNullOn404, tryBot } from "@/lib/bot-api";
 import { getAuthorizedConnection, getVisibleBot } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +14,10 @@ export default async function SettingsPage({ params }: { params: Promise<{ botId
   if (!bot) notFound();
 
   const conn = await getAuthorizedConnection(botId);
-  const result = conn ? await tryBot(() => getSettings(conn)) : null;
+  // /admin/processes is optional (404 on older bots → no Processes card).
+  const [result, processes] = conn
+    ? await Promise.all([tryBot(() => getSettings(conn)), tryBot(() => orNullOn404(() => getProcesses(conn)))])
+    : [null, null];
 
   if (!result || !result.ok) {
     const t = await getTranslations("Settings");
@@ -28,5 +31,11 @@ export default async function SettingsPage({ params }: { params: Promise<{ botId
     );
   }
 
-  return <SettingsForm botId={botId} initial={result.data.settings} />;
+  return (
+    <SettingsForm
+      botId={botId}
+      initial={result.data.settings}
+      processes={processes?.ok ? processes.data : null}
+    />
+  );
 }

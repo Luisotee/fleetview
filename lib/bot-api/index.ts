@@ -12,6 +12,7 @@ import {
   BugReportDetailSchema,
   BugReportsResponseSchema,
   ContactSchema,
+  EffectivePromptSchema,
   HealthRawSchema,
   KbBatchUploadResponseSchema,
   KbDeleteResponseSchema,
@@ -19,7 +20,9 @@ import {
   KbUploadResponseSchema,
   MessagesResponseSchema,
   OverviewSchema,
+  ProcessesSchema,
   PromptSchema,
+  PromptSectionsSchema,
   SettingsResponseSchema,
   UsersResponseSchema,
   WhatsAppLogoutResponseSchema,
@@ -37,6 +40,7 @@ import {
   type BugReportStatus,
   type BugReportsResponse,
   type Contact,
+  type EffectivePrompt,
   type HealthRaw,
   type KbBatchUploadResponse,
   type KbDeleteResponse,
@@ -44,7 +48,11 @@ import {
   type KbUploadResponse,
   type MessagesResponse,
   type Overview,
+  type Processes,
   type Prompt,
+  type PromptChat,
+  type PromptSections,
+  type PromptSurface,
   type SettingValue,
   type SettingsResponse,
   type UsersResponse,
@@ -129,6 +137,19 @@ export const getContact = cache(async (conn: BotConnection): Promise<Contact | n
   }
 });
 
+/**
+ * Run an optional route: a bot that predates it answers 404, which reads as `null`
+ * ("unsupported") instead of an error. Every other failure throws as usual.
+ */
+export async function orNullOn404<T>(fn: () => Promise<T>): Promise<T | null> {
+  try {
+    return await fn();
+  } catch (err) {
+    if (err instanceof BotApiError && err.status === 404) return null;
+    throw err;
+  }
+}
+
 export function getOverview(conn: BotConnection): Promise<Overview> {
   return botFetchJson(conn, "/admin/overview", OverviewSchema);
 }
@@ -148,6 +169,61 @@ export function putPrompt(conn: BotConnection, content: string): Promise<Prompt>
 
 export function deletePrompt(conn: BotConnection): Promise<Prompt> {
   return botFetchJson(conn, "/admin/prompt", PromptSchema, { method: "DELETE" });
+}
+
+export type EffectivePromptQuery = {
+  chat?: PromptChat;
+  surface?: PromptSurface;
+  /** Render for a real user, by any of their chat ids (the bot resolves it like /admin/users/{jid}). */
+  jid?: string;
+};
+
+/**
+ * The instructions the model gets, built by the bot's own hooks (optional route: null on
+ * an older bot). It runs every instruction hook, so it gets more room than a plain read.
+ * A `jid` the bot doesn't know answers 404 too, so callers that pass one must tell the
+ * two apart by first checking the route exists (see the Prompt page).
+ */
+export function getEffectivePrompt(
+  conn: BotConnection,
+  query: EffectivePromptQuery = {},
+): Promise<EffectivePrompt> {
+  return botFetchJson(conn, "/admin/prompt/effective", EffectivePromptSchema, {}, {
+    query: { chat: query.chat, surface: query.surface, jid: query.jid },
+    timeoutMs: 15_000,
+  });
+}
+
+export function getPromptSections(conn: BotConnection): Promise<PromptSections> {
+  return botFetchJson(conn, "/admin/prompt/sections", PromptSectionsSchema);
+}
+
+/**
+ * Save one section's override. `base_hash` is the `default_hash` the editor showed; the bot
+ * answers 409 when the code default changed since. Content equal to the default deletes the
+ * override, and "" leaves the section out of the prompt.
+ */
+export function putPromptSection(
+  conn: BotConnection,
+  key: string,
+  body: { content: string; base_hash: string },
+): Promise<PromptSections> {
+  return botFetchJson(conn, `/admin/prompt/sections/${encodeURIComponent(key)}`, PromptSectionsSchema, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+export function deletePromptSection(conn: BotConnection, key: string): Promise<PromptSections> {
+  return botFetchJson(conn, `/admin/prompt/sections/${encodeURIComponent(key)}`, PromptSectionsSchema, {
+    method: "DELETE",
+  });
+}
+
+// ── Processes ────────────────────────────────────────────────────────────────
+export function getProcesses(conn: BotConnection): Promise<Processes> {
+  return botFetchJson(conn, "/admin/processes", ProcessesSchema);
 }
 
 // ── Settings ─────────────────────────────────────────────────────────────────

@@ -17,10 +17,23 @@ export function PromptEditor({
   botId,
   initial,
   initialVersions,
+  embedded = false,
+  onChanged,
+  wholeOverride,
 }: {
   botId: string;
   initial: Prompt;
   initialVersions: PromptVersion[];
+  /** Rendered inside the Prompt workspace (no page padding of its own). */
+  embedded?: boolean;
+  /** Called after a save / revert / restore, so the workspace can reload sections and the effective view. */
+  onChanged?: (prompt: Prompt, version: PromptVersion) => void;
+  /**
+   * From /admin/prompt/sections, on bots that have it. There, DELETE /admin/prompt clears
+   * only the whole-prompt override (section overrides stay), so Revert is offered only when
+   * one exists, and `is_overridden` alone can't tell.
+   */
+  wholeOverride?: { active: boolean; stale: boolean };
 }) {
   const [server, setServer] = useState<Prompt>(initial);
   const [text, setText] = useState(initial.content);
@@ -35,6 +48,10 @@ export function PromptEditor({
   const f = useFormatter();
 
   const dirty = text !== server.content;
+  // Bots with prompt sections report these two fields; older bots omit them.
+  const sectionsAware = server.stale !== undefined || server.sections_overridden !== undefined;
+  const sectionsOverridden = server.sections_overridden ?? 0;
+  const canRevert = wholeOverride ? wholeOverride.active || wholeOverride.stale : server.is_overridden;
   const stats = useMemo(() => {
     const lines = text.split("\n").length;
     const chars = text.length;
@@ -49,6 +66,7 @@ export function PromptEditor({
         const res = await savePromptAction(botId, text, note);
         if (res.ok) {
           setServer(res.prompt);
+          onChanged?.(res.prompt, res.version);
           setText(res.prompt.content);
           setVersions((prev) => [res.version, ...prev]);
           setNote("");
@@ -69,9 +87,10 @@ export function PromptEditor({
         const res = await revertPromptAction(botId);
         if (res.ok) {
           setServer(res.prompt);
+          onChanged?.(res.prompt, res.version);
           setText(res.prompt.content);
           setVersions((prev) => [res.version, ...prev]);
-          toast.success(t("revertedToast"));
+          toast.success(wholeOverride && (res.prompt.sections_overridden ?? 0) > 0 ? t("wholeClearedToast") : t("revertedToast"));
         } else {
           toast.error(res.error);
         }
@@ -88,6 +107,7 @@ export function PromptEditor({
         const res = await restorePromptVersionAction(botId, version.id);
         if (res.ok) {
           setServer(res.prompt);
+          onChanged?.(res.prompt, res.version);
           setText(res.prompt.content);
           setVersions((prev) => [res.version, ...prev]);
           setSelected(null);
@@ -104,7 +124,7 @@ export function PromptEditor({
   const lenDelta = stats.chars - server.default_length;
 
   return (
-    <div className="mx-auto max-w-[1500px] px-4 pb-24 pt-6 md:px-6 md:pb-6">
+    <div className={embedded ? undefined : "mx-auto max-w-[1500px] px-4 pb-24 pt-6 md:px-6 md:pb-6"}>
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_320px]">
         <div className="card overflow-hidden">
           <div className="hairline-b flex flex-wrap items-center justify-between gap-3 px-5 py-3">
@@ -115,7 +135,13 @@ export function PromptEditor({
               <div>
                 <div className="text-[13.5px] font-semibold tracking-tight">{t("title")}</div>
                 <div className="font-mono text-[11.5px] text-[var(--fg-3)]">
-                  {server.is_overridden ? (
+                  {server.stale ? (
+                    <span className="text-amber-300/90">{t("staleStatus")}</span>
+                  ) : wholeOverride?.active ? (
+                    <span className="text-amber-300/90">{t("wholeOverrideStatus")}</span>
+                  ) : sectionsOverridden > 0 ? (
+                    <span className="text-sky-300/90">{t("sectionsOverriddenStatus", { count: sectionsOverridden })}</span>
+                  ) : server.is_overridden ? (
                     <span className="text-amber-300/90">{t("overriddenStatus")}</span>
                   ) : (
                     <span className="text-emerald-300/90">{t("defaultStatus")}</span>
@@ -139,10 +165,10 @@ export function PromptEditor({
                 variant="secondary"
                 icon="refresh"
                 onClick={revert}
-                disabled={!server.is_overridden || pending}
+                disabled={!canRevert || pending}
                 loading={pending && pendingAction === "revert"}
               >
-                {t("revert")}
+                {wholeOverride ? t("clearWhole") : t("revert")}
               </Button>
               <Button
                 size="sm"
@@ -188,6 +214,15 @@ export function PromptEditor({
             <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--fg-3)]">{t("statusTitle")}</div>
             <div className="mt-3 space-y-3">
               <Row label="is_overridden" value={<Badge tone={server.is_overridden ? "warn" : "ok"}>{String(server.is_overridden)}</Badge>} />
+              {server.stale !== undefined && (
+                <Row label="stale" value={<Badge tone={server.stale ? "warn" : "ok"}>{String(server.stale)}</Badge>} />
+              )}
+              {server.sections_overridden !== undefined && (
+                <Row
+                  label={t("sectionsOverridden")}
+                  value={<span className="font-mono text-[12px] tabular-nums text-[var(--fg-1)]">{f.number(server.sections_overridden)}</span>}
+                />
+              )}
               <Row
                 label={t("defaultLength")}
                 value={<span className="font-mono text-[12px] tabular-nums text-[var(--fg-1)]">{t("charsValue", { count: server.default_length })}</span>}
@@ -226,6 +261,11 @@ export function PromptEditor({
               <li className="flex gap-2">
                 <span className="mt-0.5 text-[var(--fg-3)]">·</span>{t("note2")}
               </li>
+              {sectionsAware && (
+                <li className="flex gap-2">
+                  <span className="mt-0.5 text-[var(--fg-3)]">·</span>{t("noteWholeReplacesSections")}
+                </li>
+              )}
             </ul>
           </div>
 
