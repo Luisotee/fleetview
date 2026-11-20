@@ -356,6 +356,13 @@ export type BroadcastCounts = z.infer<typeof BroadcastCountsSchema>;
 
 export const BroadcastPlatformCountsSchema = BroadcastCountsSchema.extend({
   platform: BroadcastPlatformSchema,
+  // When the lane's next message is due (naive UTC) and why it waits. Set only while the
+  // broadcast is running and that lane is waiting; null while it sends. Older bots omit
+  // both. waiting_for is closed on the bot (send_window | daily_cap | timelock |
+  // batch_pause | delay | disconnected) but an open string here, like pause_reason: it sits
+  // inside every listed broadcast, so a new reason must not fail the whole page.
+  next_send_at: z.string().nullable().optional(),
+  waiting_for: z.string().nullable().optional(),
 });
 export type BroadcastPlatformCounts = z.infer<typeof BroadcastPlatformCountsSchema>;
 

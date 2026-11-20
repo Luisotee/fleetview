@@ -30,3 +30,9 @@ export function processValueRows(processes: SettingProcessValue[] | undefined): 
 export function processValuesDiffer(processes: SettingProcessValue[] | undefined): boolean {
   return processValueRows(processes).some((r) => r.stale);
 }
+
+/** A string setting's value from /admin/settings, or null when absent or not a string. */
+export function settingString(settings: { key: string; value: SettingValue }[], key: string): string | null {
+  const value = settings.find((s) => s.key === key)?.value;
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}

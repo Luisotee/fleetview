@@ -590,7 +590,17 @@
     "noRecipients": "No recipients match this filter.",
     "pageRange": "{from}–{to} of {total}",
     "prev": "Previous",
-    "next": "Next"
+    "next": "Next",
+    "timesIn": "Times in {zone}",
+    "nextMessage": "Next message ~{time}",
+    "waitingFor": {
+      "send_window": "waiting for the send window",
+      "daily_cap": "daily limit reached, waiting for the 24 h window",
+      "timelock": "WhatsApp is limiting new contacts for now",
+      "batch_pause": "pause between batches",
+      "delay": "gap between messages",
+      "disconnected": "waiting for WhatsApp to reconnect"
+    }
   },
   "BugReports": {
     "unsupportedTitle": "This bot doesn't support bug reports yet",
