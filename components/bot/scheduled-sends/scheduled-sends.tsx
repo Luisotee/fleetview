@@ -24,7 +24,15 @@ import type {
   ScheduledSendStatus,
   WeeklyRecapSummary,
 } from "@/lib/bot-api/schemas";
-import { formFromSend, isRunActive, weekdayDate, type ScheduledSendForm } from "@/lib/scheduled-sends-shared";
+import { pickTimeZone } from "@/lib/broadcast-eta";
+import {
+  changedFields,
+  formFromSend,
+  inputFromForm,
+  isRunActive,
+  weekdayDate,
+  type ScheduledSendForm,
+} from "@/lib/scheduled-sends-shared";
 import { cn, parseBotDate } from "@/lib/utils";
 
 const POLL_MS = 5_000;
@@ -44,7 +52,7 @@ const CONTROL_TOAST = {
 } as const satisfies Record<ScheduledSendControl, string>;
 
 type Editing = { send: ScheduledSend | null } | null;
-type Previewing = { form: ScheduledSendForm; id?: string; timeZone: string } | null;
+type Previewing = { form: ScheduledSendForm; base?: ScheduledSendForm; id?: string; timeZone: string } | null;
 
 const upsert = (items: ScheduledSend[], next: ScheduledSend) =>
   items.some((s) => s.id === next.id) ? items.map((s) => (s.id === next.id ? next : s)) : [next, ...items];
@@ -88,6 +96,21 @@ export function ScheduledSends({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [loading, startLoad] = useTransition();
 
+  /**
+   * Put a fresh copy of a send into the list under the active filter: kept or added while it
+   * matches, dropped (and `total` with it) once it doesn't, so "Load more" offsets stay right.
+   */
+  const place = (next: ScheduledSend, created = false) => {
+    const matches = filter === null || next.status === filter;
+    if (matches) {
+      setItems((cur) => upsert(cur, next));
+      if (created) setTotal((n) => n + 1);
+    } else if (items.some((s) => s.id === next.id)) {
+      setItems((cur) => cur.filter((s) => s.id !== next.id));
+      setTotal((n) => Math.max(0, n - 1));
+    }
+  };
+
   const load = (status: ScheduledSendStatus | null, offset: number) =>
     startLoad(async () => {
       try {
@@ -112,13 +135,14 @@ export function ScheduledSends({
       if (document.visibilityState !== "visible") return;
       try {
         const results = await Promise.all(ids.map((sid) => getScheduledSendAction(botId, sid)));
-        setItems((cur) => results.reduce((acc, r) => (r.ok ? upsert(acc, r.send) : acc), cur));
+        for (const r of results) if (r.ok) place(r.send);
       } catch {
         // A missed tick is retried on the next one.
       }
     }, POLL_MS);
     return () => clearInterval(id);
-  }, [botId, activeKey]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `place` only reads `filter`
+  }, [botId, activeKey, filter]);
 
   const control = async (s: ScheduledSend, action: ScheduledSendControl): Promise<boolean> => {
     setBusyId(s.id);
@@ -128,7 +152,7 @@ export function ScheduledSends({
         toast.error(res.error);
         return false;
       }
-      setItems((cur) => upsert(cur, res.send));
+      place(res.send);
       toast.success(t(CONTROL_TOAST[action]));
       return true;
     } catch {
@@ -147,7 +171,7 @@ export function ScheduledSends({
       toast.success(t("runQueuedToast"));
       setConfirmRun(null);
       const fresh = await getScheduledSendAction(botId, s.id);
-      if (fresh.ok) setItems((cur) => upsert(cur, fresh.send));
+      if (fresh.ok) place(fresh.send);
     } catch {
       toast.error(tErr("actionFailed"));
     } finally {
@@ -203,9 +227,12 @@ export function ScheduledSends({
               <SendRow
                 key={s.id}
                 s={s}
+                zone={pickTimeZone(s.timezone, timeZone)}
                 busy={busyId === s.id}
                 onEdit={() => setEditing({ send: s })}
-                onPreview={() => setPreviewing({ form: formFromSend(s), id: s.id, timeZone: s.timezone })}
+                onPreview={() =>
+                  setPreviewing({ form: formFromSend(s), base: formFromSend(s), id: s.id, timeZone: pickTimeZone(s.timezone, timeZone) })
+                }
                 onRun={() => setConfirmRun(s)}
                 onPause={() => void control(s, "pause")}
                 onResume={() => void control(s, "resume")}
@@ -229,16 +256,24 @@ export function ScheduledSends({
         <SendEditor
           botId={botId}
           send={editing.send}
-          timeZone={editing.send?.timezone ?? timeZone}
+          timeZone={pickTimeZone(editing.send?.timezone, timeZone)}
+          botTimeZone={timeZone}
           regions={regions}
           platforms={platforms}
           onClose={() => setEditing(null)}
-          onPreview={(form) =>
-            setPreviewing({ form, id: editing.send?.id, timeZone: editing.send?.timezone ?? timeZone })
-          }
+          onPreview={(form) => {
+            const base = editing.send ? formFromSend(editing.send) : undefined;
+            // A changed schedule is compiled in the bot's current zone, like the save would.
+            const moved = !base || changedFields(inputFromForm(base), inputFromForm(form)).includes("schedule");
+            setPreviewing({
+              form,
+              base,
+              id: editing.send?.id,
+              timeZone: moved ? timeZone : pickTimeZone(editing.send?.timezone, timeZone),
+            });
+          }}
           onSaved={(send, created) => {
-            setItems((cur) => upsert(cur, send));
-            if (created) setTotal((n) => n + 1);
+            place(send, created);
             setEditing(null);
             toast.success(created ? t("createdToast", { number: send.number }) : t("updatedToast"));
           }}
@@ -249,13 +284,16 @@ export function ScheduledSends({
         <SendPreview
           botId={botId}
           form={previewing.form}
+          base={previewing.base}
           scheduledSendId={previewing.id}
           timeZone={previewing.timeZone}
           onClose={() => setPreviewing(null)}
         />
       )}
 
-      {runsOf && <RunsModal botId={botId} send={runsOf} timeZone={runsOf.timezone} onClose={() => setRunsOf(null)} />}
+      {runsOf && (
+        <RunsModal botId={botId} send={runsOf} timeZone={pickTimeZone(runsOf.timezone, timeZone)} onClose={() => setRunsOf(null)} />
+      )}
 
       <Modal
         open={!!confirmRun}
@@ -312,6 +350,7 @@ export function ScheduledSends({
 
 function SendRow({
   s,
+  zone,
   busy,
   onEdit,
   onPreview,
@@ -322,6 +361,8 @@ function SendRow({
   onHistory,
 }: {
   s: ScheduledSend;
+  /** The send's zone, checked (an unknown zone would make Intl throw). */
+  zone: string;
   busy: boolean;
   onEdit: () => void;
   onPreview: () => void;
@@ -334,7 +375,7 @@ function SendRow({
   const t = useTranslations("ScheduledSends");
   const f = useFormatter();
   const fmt = (iso: string) =>
-    f.dateTime(parseBotDate(iso), { dateStyle: "medium", timeStyle: "short", timeZone: s.timezone });
+    f.dateTime(parseBotDate(iso), { dateStyle: "medium", timeStyle: "short", timeZone: zone });
   const editable = s.status === "active" || s.status === "paused";
   const run = s.last_run;
 
@@ -357,7 +398,7 @@ function SendRow({
             {s.content}
           </p>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[11px] text-[var(--fg-3)]">
-            {s.next_run_at && <span>{t("nextRun", { date: fmt(s.next_run_at), zone: s.timezone })}</span>}
+            {s.next_run_at && <span>{t("nextRun", { date: fmt(s.next_run_at), zone })}</span>}
             {run && (
               <span className="inline-flex flex-wrap items-center gap-1.5">
                 {t("lastRun")} <Badge tone={RUN_TONE[run.status]}>{t(`runStatus.${run.status}`)}</Badge>

@@ -316,7 +316,8 @@
     "clearWhole": "Clear whole-prompt override",
     "wholeOverrideStatus": "whole-prompt override · replaces every section",
     "sectionsOverriddenStatus": "{count, plural, one {# section overridden} other {# sections overridden}} · see the Sections view",
-    "wholeClearedToast": "Whole-prompt override cleared · section overrides still apply"
+    "wholeClearedToast": "Whole-prompt override cleared · section overrides still apply",
+    "restoredSectionsKeptToast": "Restored v{version}: the whole override is cleared, but {count, plural, one {# section override still applies} other {# section overrides still apply}}"
   },
   "Settings": {
     "loadError": "Couldn't load runtime settings",
@@ -495,7 +496,8 @@
     "scheduleDateInvalid": "Pick a date and time",
     "scheduleTimeInvalid": "Enter a time as HH:MM",
     "scheduleWeekdaysRequired": "Pick at least one weekday",
-    "scheduleDayInvalid": "Pick a day from 1 to 28"
+    "scheduleDayInvalid": "Pick a day from 1 to 28",
+    "sectionOrphan": "That section no longer exists in the bot's code, so it can't be restored"
   },
   "Broadcasts": {
     "loadError": "Couldn't load broadcasts",

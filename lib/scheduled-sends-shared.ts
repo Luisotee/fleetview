@@ -157,6 +157,35 @@ export function inputFromForm(form: ScheduledSendForm): ScheduledSendInput {
   };
 }
 
+export const SCHEDULED_SEND_FIELD_KEYS = [
+  "name",
+  "content_type",
+  "content",
+  "audience",
+  "chat_jids",
+  "regions",
+  "platforms",
+  "schedule",
+] as const satisfies readonly (keyof ScheduledSendInput)[];
+export type ScheduledSendFieldKey = (typeof SCHEDULED_SEND_FIELD_KEYS)[number];
+export const ScheduledSendFieldKeySchema = z.enum(SCHEDULED_SEND_FIELD_KEYS);
+
+/**
+ * The fields an edit of a saved send changes, comparing the bot fields of the form the editor
+ * opened with (`before`, from `formFromSend`) and the current one. An edit PATCHes and a
+ * preview overrides only these, because the bot treats any `schedule` it receives as new:
+ * a PATCH moves the send into the bot's CURRENT zone, and a preview compiles it afresh (a
+ * one-time send in the past then fails with "run_at is in the past").
+ */
+export function changedFields(before: ScheduledSendInput, after: ScheduledSendInput): ScheduledSendFieldKey[] {
+  return SCHEDULED_SEND_FIELD_KEYS.filter((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k]));
+}
+
+/** Only the given fields of an input (what a PATCH or a preview override sends). */
+export function pickFields(input: ScheduledSendInput, keys: readonly ScheduledSendFieldKey[]): Partial<ScheduledSendInput> {
+  return Object.fromEntries(keys.map((k) => [k, input[k]])) as Partial<ScheduledSendInput>;
+}
+
 /** The first Errors key a form fails on, or null when it is valid. */
 export function formError(form: ScheduledSendForm): string | null {
   const parsed = ScheduledSendInputSchema.safeParse(inputFromForm(form));

@@ -21,6 +21,7 @@ import {
 import { getCurrentUser } from "@/lib/current-user";
 import { getPromptVersion, recordPromptVersion, writeAudit } from "@/lib/registry";
 import type { PromptVersion, PromptVersionAction } from "@/lib/bots-shared";
+import { wholeOverrideActive } from "@/lib/prompt-shared";
 
 /** Cap free-text notes so the history list stays readable and the column bounded. */
 const NOTE_MAX = 200;
@@ -31,7 +32,16 @@ function cleanNote(note: string | undefined | null): string | null {
 }
 
 export type PromptResult =
-  | { ok: true; prompt: Prompt; version: PromptVersion }
+  | {
+      ok: true;
+      prompt: Prompt;
+      version: PromptVersion;
+      /**
+       * Restore of a default snapshot on a sections-aware bot: clearing the whole override
+       * leaves these section overrides applied, so the result isn't the old default text.
+       */
+      sectionsKept?: number;
+    }
   | { ok: false; error: string };
 
 export async function savePromptAction(botId: string, content: string, note?: string): Promise<PromptResult> {
@@ -46,7 +56,7 @@ export async function savePromptAction(botId: string, content: string, note?: st
     const version = await recordPromptVersion({
       botId,
       content: prompt.content,
-      isOverridden: prompt.is_overridden,
+      isOverridden: wholeOverrideActive(prompt),
       action: "save",
       note: cleanNote(note),
       author: user.email,
@@ -72,7 +82,7 @@ export async function revertPromptAction(botId: string): Promise<PromptResult> {
     const version = await recordPromptVersion({
       botId,
       content: prompt.content,
-      isOverridden: prompt.is_overridden,
+      isOverridden: wholeOverrideActive(prompt),
       action: "revert",
       note: null,
       author: user.email,
@@ -95,20 +105,23 @@ export async function revertPromptAction(botId: string): Promise<PromptResult> {
  * `putPrompt`; a default snapshot (`is_overridden === false`) reverts to the
  * deployment default via `deletePrompt`. Either way a fresh `restore` version is
  * appended so the timeline stays append-only and the newest row equals the live prompt.
+ * On a sections-aware bot `deletePrompt` clears only the whole override; section overrides
+ * stay, and `sectionsKept` says how many so the UI doesn't claim a full restore.
  */
 export async function restorePromptVersionAction(botId: string, versionId: string): Promise<PromptResult> {
   const t = await getTranslations("Errors");
   try {
     const conn = await getBotConnectionOr404(botId);
     const source = await getPromptVersion(botId, versionId);
-    if (!source) return { ok: false, error: t("versionNotFound") };
+    // A section snapshot is restored by restoreSectionVersionAction, never as the whole prompt.
+    if (!source || source.section) return { ok: false, error: t("versionNotFound") };
 
     const prompt = source.isOverridden ? await putPrompt(conn, source.content) : await deletePrompt(conn);
     const user = await getCurrentUser();
     const version = await recordPromptVersion({
       botId,
       content: prompt.content,
-      isOverridden: prompt.is_overridden,
+      isOverridden: wholeOverrideActive(prompt),
       action: "restore",
       // Provenance lives in the audit log (meta.from) and the "Restored" badge;
       // keep the free-text note slot for genuine user notes.
@@ -122,7 +135,8 @@ export async function restorePromptVersionAction(botId: string, versionId: strin
       meta: { from: source.version, version: version.version },
     });
     revalidatePath(`/bots/${botId}/prompt`);
-    return { ok: true, prompt, version };
+    const sectionsKept = source.isOverridden ? 0 : (prompt.sections_overridden ?? 0);
+    return { ok: true, prompt, version, ...(sectionsKept > 0 ? { sectionsKept } : {}) };
   } catch (err) {
     return { ok: false, error: toFailure(err).message };
   }
@@ -250,6 +264,8 @@ export async function restoreSectionVersionAction(botId: string, versionId: stri
     if (source.isOverridden) {
       const current = (await getPromptSections(conn)).sections.find((s) => s.key === key);
       if (!current) return { ok: false, error: t("sectionNotFound") };
+      // The code no longer has this section: the bot 404s a PUT to its key.
+      if (current.orphan) return { ok: false, error: t("sectionOrphan") };
       sections = await putPromptSection(conn, key, { content: source.content, base_hash: current.default_hash });
     } else {
       sections = await deletePromptSection(conn, key);

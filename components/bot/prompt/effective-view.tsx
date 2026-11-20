@@ -26,6 +26,7 @@ export function EffectiveView({
   botId,
   initial,
   initialError,
+  supported = true,
   processes,
   reloadSignal,
   onEditSection,
@@ -33,6 +34,8 @@ export function EffectiveView({
   botId: string;
   initial: EffectivePrompt | null;
   initialError: string | null;
+  /** False when the bot answered 404 on /admin/prompt/effective: nothing to query, so no form. */
+  supported?: boolean;
   processes: Processes | null;
   /** Bumped by the workspace after any prompt change, to rebuild the view. */
   reloadSignal: number;
@@ -62,10 +65,14 @@ export function EffectiveView({
           setData(res.effective);
           setError(null);
         } else {
+          // Drop the old render: it belongs to the previous selection, not the one now shown.
+          setData(null);
           setError(res.error);
         }
       } catch {
-        if (mine === seq.current) setError(tErr("actionFailed"));
+        if (mine !== seq.current) return;
+        setData(null);
+        setError(tErr("actionFailed"));
       }
     });
   };
@@ -76,7 +83,7 @@ export function EffectiveView({
   // page already rendered `initial`).
   const firstSignal = useRef(reloadSignal);
   useEffect(() => {
-    if (reloadSignal === firstSignal.current) return;
+    if (reloadSignal === firstSignal.current || !supported) return;
     load(query());
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only the signal triggers a reload
   }, [reloadSignal]);
@@ -109,6 +116,7 @@ export function EffectiveView({
 
   const mismatch = data ? promptCodeMismatch(data.prompt_code_hash, processes) : false;
   const byUser = jid.trim().length > 0;
+  const locked = loading || !supported;
 
   return (
     <div className="space-y-4">
@@ -117,29 +125,35 @@ export function EffectiveView({
           label={t("chatLabel")}
           options={CHATS.map((c) => ({ value: c, label: t(`chat.${c}`) }))}
           value={chat}
-          disabled={byUser || loading}
+          disabled={byUser || locked}
           onChange={(c) => pick({ chat: c })}
         />
         <Segmented
           label={t("surfaceLabel")}
           options={SURFACES.map((s) => ({ value: s, label: t(`surface.${s}`), disabled: s === "web" && chat === "group" }))}
           value={surface}
-          disabled={byUser || loading}
+          disabled={byUser || locked}
           onChange={(s) => pick({ surface: s })}
         />
         <form
           className="min-w-[240px] flex-1"
           onSubmit={(e) => {
             e.preventDefault();
-            load(query());
+            if (supported) load(query());
           }}
         >
           <div className="mb-1.5 text-[12px] font-semibold">{t("userLabel")}</div>
           <div className="flex gap-2">
             <input
               value={jid}
-              onChange={(e) => setJid(e.target.value)}
-              onFocus={() => void loadUsers()}
+              onChange={(e) => {
+                const next = e.target.value;
+                // Emptying the field goes back to the sample render, so the user's stays off screen.
+                if (!next.trim() && jid.trim()) load({ chat, surface });
+                setJid(next);
+              }}
+              onFocus={() => supported && void loadUsers()}
+              disabled={!supported}
               list={`effective-users-${botId}`}
               placeholder={t("userPlaceholder")}
               className="input flex-1 font-mono text-[12px]"
@@ -151,7 +165,7 @@ export function EffectiveView({
                 </option>
               ))}
             </datalist>
-            <Button type="submit" size="sm" variant="secondary" icon="eye" loading={loading}>
+            <Button type="submit" size="sm" variant="secondary" icon="eye" loading={loading} disabled={!supported}>
               {t("render")}
             </Button>
           </div>

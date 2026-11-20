@@ -29,6 +29,7 @@ export function PromptWorkspace({
   initialSectionVersions,
   initialEffective,
   effectiveError,
+  effectiveSupported,
   processes,
 }: {
   botId: string;
@@ -38,9 +39,11 @@ export function PromptWorkspace({
   initialSectionVersions: PromptVersion[];
   initialEffective: EffectivePrompt | null;
   effectiveError: string | null;
+  effectiveSupported: boolean;
   processes: Processes | null;
 }) {
   const t = useTranslations("PromptWorkspace");
+  const tErr = useTranslations("Errors");
   const [view, setView] = useState<View>("effective");
   const [prompt, setPrompt] = useState(initialPrompt);
   const [sections, setSections] = useState(initialSections);
@@ -50,18 +53,18 @@ export function PromptWorkspace({
   const [reloadSignal, setReloadSignal] = useState(0);
   const [clearing, startClear] = useTransition();
 
-  const refreshPrompt = async () => {
-    const res = await getPromptAction(botId);
-    if (res.ok) setPrompt(res.prompt);
-  };
+  // Background refreshes: a failure keeps the last good state (the views show their own errors).
+  const refreshPrompt = () =>
+    getPromptAction(botId)
+      .then((res) => res.ok && setPrompt(res.prompt))
+      .catch(() => {});
 
+  // Every section answer (a 409's fresh sections too) can change the composed prompt.
   const onSectionsChanged = (next: PromptSections, version?: PromptVersion) => {
     setSections(next);
-    if (version) {
-      setSectionVersions((v) => [version, ...v]);
-      setReloadSignal((n) => n + 1);
-      void refreshPrompt();
-    }
+    if (version) setSectionVersions((v) => [version, ...v]);
+    setReloadSignal((n) => n + 1);
+    void refreshPrompt();
   };
 
   const onWholeChanged = (next: Prompt, version: PromptVersion) => {
@@ -69,19 +72,23 @@ export function PromptWorkspace({
     setWholeVersions((v) => [version, ...v]);
     setReloadSignal((n) => n + 1);
     // The whole override's state lives on the sections answer.
-    void getPromptSectionsAction(botId).then((res) => {
-      if (res.ok) setSections(res.sections);
-    });
+    void getPromptSectionsAction(botId)
+      .then((res) => res.ok && setSections(res.sections))
+      .catch(() => {});
   };
 
   const clearWhole = () =>
     startClear(async () => {
-      const res = await revertPromptAction(botId);
-      if (res.ok) {
-        onWholeChanged(res.prompt, res.version);
-        toast.success(t("wholeClearedToast"));
-      } else {
-        toast.error(res.error);
+      try {
+        const res = await revertPromptAction(botId);
+        if (res.ok) {
+          onWholeChanged(res.prompt, res.version);
+          toast.success(t("wholeClearedToast"));
+        } else {
+          toast.error(res.error);
+        }
+      } catch {
+        toast.error(tErr("actionFailed"));
       }
     });
 
@@ -114,6 +121,7 @@ export function PromptWorkspace({
           botId={botId}
           initial={initialEffective}
           initialError={effectiveError}
+          supported={effectiveSupported}
           processes={processes}
           reloadSignal={reloadSignal}
           onEditSection={editFromEffective}

@@ -25,7 +25,8 @@ export function PromptDiffModal({
   version: PromptVersion | null;
   currentContent: string;
   onClose: () => void;
-  onRestore: () => void;
+  /** Absent: the version can't be restored (e.g. its section no longer exists), so no Restore button. */
+  onRestore?: () => void;
   restoring: boolean;
 }) {
   const t = useTranslations("Prompt");
@@ -58,16 +59,18 @@ export function PromptDiffModal({
           <Button size="sm" variant="secondary" onClick={onClose}>
             {common("cancel")}
           </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            icon="refresh"
-            onClick={onRestore}
-            disabled={identical}
-            loading={restoring}
-          >
-            {t("restore")}
-          </Button>
+          {onRestore && (
+            <Button
+              size="sm"
+              variant="primary"
+              icon="refresh"
+              onClick={onRestore}
+              disabled={identical}
+              loading={restoring}
+            >
+              {t("restore")}
+            </Button>
+          )}
         </>
       }
     >

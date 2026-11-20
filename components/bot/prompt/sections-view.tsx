@@ -52,6 +52,7 @@ export function SectionsView({
   clearingWhole: boolean;
 }) {
   const t = useTranslations("PromptWorkspace");
+  const tErr = useTranslations("Errors");
   const f = useFormatter();
   // Unsaved text per section, so switching sections doesn't lose an edit.
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -97,6 +98,8 @@ export function SectionsView({
         } else {
           toast.error(res.error);
         }
+      } catch {
+        toast.error(tErr("actionFailed"));
       } finally {
         setBusy(null);
       }
@@ -287,9 +290,13 @@ export function SectionsView({
         version={historyPick}
         currentContent={baseline}
         onClose={() => setHistoryPick(null)}
-        onRestore={() =>
-          historyPick &&
-          run("restore", section.key, historyPick.content, () => restoreSectionVersionAction(botId, historyPick.id), "restoredToast")
+        // An orphan's key is gone from the code, so the bot refuses a PUT to it: no Restore.
+        onRestore={
+          section.orphan
+            ? undefined
+            : () =>
+                historyPick &&
+                run("restore", section.key, historyPick.content, () => restoreSectionVersionAction(botId, historyPick.id), "restoredToast")
         }
         restoring={busy === "restore"}
       />

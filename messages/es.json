@@ -316,7 +316,8 @@
     "clearWhole": "Quitar la anulación del prompt completo",
     "wholeOverrideStatus": "anulación del prompt completo · sustituye todas las secciones",
     "sectionsOverriddenStatus": "{count, plural, one {# sección anulada} other {# secciones anuladas}} · mira la vista Secciones",
-    "wholeClearedToast": "Anulación del prompt completo eliminada · las anulaciones de sección siguen vigentes"
+    "wholeClearedToast": "Anulación del prompt completo eliminada · las anulaciones de sección siguen vigentes",
+    "restoredSectionsKeptToast": "Restaurada v{version}: se quitó el reemplazo completo, pero {count, plural, one {# reemplazo de sección sigue aplicado} other {# reemplazos de sección siguen aplicados}}"
   },
   "Settings": {
     "loadError": "No se pudieron cargar los ajustes de tiempo de ejecución",
@@ -495,7 +496,8 @@
     "scheduleDateInvalid": "Elige una fecha y una hora",
     "scheduleTimeInvalid": "Escribe la hora como HH:MM",
     "scheduleWeekdaysRequired": "Elige al menos un día de la semana",
-    "scheduleDayInvalid": "Elige un día del 1 al 28"
+    "scheduleDayInvalid": "Elige un día del 1 al 28",
+    "sectionOrphan": "Esa sección ya no existe en el código del bot, así que no se puede restaurar"
   },
   "Broadcasts": {
     "loadError": "No se pudieron cargar las difusiones",

@@ -298,7 +298,7 @@ function ProcessValues({ item }: { item: Setting }) {
   const t = useTranslations("Settings");
   const f = useFormatter();
   const now = useNow();
-  const rows = processValueRows(item.processes);
+  const rows = processValueRows(item.processes, { value: item.value, hot: item.hot, secret: item.secret === true });
   if (rows.length === 0 || (item.hot && !rows.some((r) => r.stale))) return null;
   return (
     <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-[11.5px] text-[var(--fg-3)]">

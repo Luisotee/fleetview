@@ -45,6 +45,7 @@ export function PromptEditor({
   const [pendingAction, setPendingAction] = useState<"save" | "revert" | "restore" | null>(null);
   const t = useTranslations("Prompt");
   const common = useTranslations("Common");
+  const tErr = useTranslations("Errors");
   const f = useFormatter();
 
   const dirty = text !== server.content;
@@ -74,6 +75,8 @@ export function PromptEditor({
         } else {
           toast.error(res.error);
         }
+      } catch {
+        toast.error(tErr("actionFailed"));
       } finally {
         setPendingAction(null);
       }
@@ -94,6 +97,8 @@ export function PromptEditor({
         } else {
           toast.error(res.error);
         }
+      } catch {
+        toast.error(tErr("actionFailed"));
       } finally {
         setPendingAction(null);
       }
@@ -111,10 +116,16 @@ export function PromptEditor({
           setText(res.prompt.content);
           setVersions((prev) => [res.version, ...prev]);
           setSelected(null);
-          toast.success(t("restoredToast", { version: version.version }));
+          if (res.sectionsKept) {
+            toast.success(t("restoredSectionsKeptToast", { version: version.version, count: res.sectionsKept }));
+          } else {
+            toast.success(t("restoredToast", { version: version.version }));
+          }
         } else {
           toast.error(res.error);
         }
+      } catch {
+        toast.error(tErr("actionFailed"));
       } finally {
         setPendingAction(null);
       }

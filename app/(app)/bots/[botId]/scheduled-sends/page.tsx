@@ -6,7 +6,7 @@ import { ScheduledSends } from "@/components/bot/scheduled-sends/scheduled-sends
 import { EmptyState } from "@/components/primitives";
 import { getBroadcastPlatforms, getSettings, listScheduledSends, tryBot } from "@/lib/bot-api";
 import { getAuthorizedConnection, getVisibleBot } from "@/lib/access";
-import { pickTimeZone } from "@/lib/broadcast-eta";
+import { isValidTimeZone, pickTimeZone } from "@/lib/broadcast-eta";
 import { settingString } from "@/lib/settings-shared";
 
 export const dynamic = "force-dynamic";
@@ -49,7 +49,7 @@ export default async function ScheduledSendsPage({ params }: { params: Promise<{
   // The zone new sends are created in: the bot says it; an early build that doesn't falls
   // back to the same order the bot resolves it in.
   let timeZone = list.data.timezone;
-  if (!timeZone && conn) {
+  if (!isValidTimeZone(timeZone) && conn) {
     const settings = await tryBot(() => getSettings(conn));
     const s = settings.ok ? settings.data.settings : [];
     timeZone = pickTimeZone(

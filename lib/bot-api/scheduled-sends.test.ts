@@ -4,12 +4,14 @@ import { afterEach, describe, it } from "node:test";
 
 import {
   ScheduledSendInputSchema,
+  changedFields,
   emptyForm,
   formError,
   formFromSend,
   inputFromForm,
   isRunActive,
   parseChatJids,
+  pickFields,
   weekdayDate,
 } from "@/lib/scheduled-sends-shared";
 
@@ -224,5 +226,39 @@ describe("scheduled-send form", () => {
     assert.equal(isRunActive("preparing"), true);
     assert.equal(isRunActive("delivering"), true);
     assert.equal(isRunActive("completed"), false);
+  });
+});
+
+describe("scheduled-send edits send only what changed", () => {
+  const send = ScheduledSendSchema.parse(SEND);
+  const before = inputFromForm(formFromSend(send));
+
+  it("an unchanged send has no changed fields (preview goes by id, PATCH is skipped)", () => {
+    assert.deepEqual(changedFields(before, inputFromForm(formFromSend(send))), []);
+    // A finished one-time send in the past, too: its schedule must not be re-sent.
+    const once = ScheduledSendSchema.parse({
+      ...SEND,
+      status: "finished",
+      schedule: { kind: "once", run_at: "2026-01-05T09:00:00" },
+    });
+    const b = inputFromForm(formFromSend(once));
+    assert.deepEqual(changedFields(b, inputFromForm(formFromSend(once))), []);
+  });
+
+  it("a rename leaves the schedule out, so the bot keeps the send's own zone", () => {
+    const form = { ...formFromSend(send), name: "Preços (novo)" };
+    const changed = changedFields(before, inputFromForm(form));
+    assert.deepEqual(changed, ["name"]);
+    assert.deepEqual(pickFields(inputFromForm(form), changed), { name: "Preços (novo)" });
+  });
+
+  it("a schedule or audience change carries the fields it touches", () => {
+    const later = { ...formFromSend(send), time: "09:00" };
+    assert.deepEqual(changedFields(before, inputFromForm(later)), ["schedule"]);
+    const chats = { ...formFromSend(send), audience: "chats" as const, chatJids: "a@g.us" };
+    assert.deepEqual(changedFields(before, inputFromForm(chats)), ["audience", "chat_jids"]);
+    // Weekday order alone isn't a change (the form sorts them).
+    const twoDays = (days: number[]) => inputFromForm({ ...formFromSend(send), weekdays: days });
+    assert.deepEqual(changedFields(twoDays([1, 3]), twoDays([3, 1])), []);
   });
 });

@@ -10,7 +10,7 @@ import { Modal } from "@/components/modal";
 import { Badge } from "@/components/primitives";
 import { previewScheduledSendAction } from "@/lib/actions/scheduled-sends";
 import type { ScheduledSendChatType, ScheduledSendPreview } from "@/lib/bot-api/schemas";
-import { inputFromForm, type ScheduledSendForm } from "@/lib/scheduled-sends-shared";
+import { changedFields, inputFromForm, type ScheduledSendForm } from "@/lib/scheduled-sends-shared";
 import { isKnown, parseBotDate } from "@/lib/utils";
 
 const KNOWN_WARNINGS = ["cloud_recurring", "exceeds_period", "exceeds_daily_cap"] as const;
@@ -22,12 +22,15 @@ const KNOWN_WARNINGS = ["cloud_recurring", "exceeds_period", "exceeds_daily_cap"
 export function SendPreview({
   botId,
   form,
+  base,
   scheduledSendId,
   timeZone,
   onClose,
 }: {
   botId: string;
   form: ScheduledSendForm;
+  /** The saved send's own form: only what `form` changes from it overrides the saved send. */
+  base?: ScheduledSendForm;
   scheduledSendId?: string;
   timeZone: string;
   onClose: () => void;
@@ -49,9 +52,12 @@ export function SendPreview({
     const run = generate ? startGenerate : startLoad;
     run(async () => {
       try {
+        const fields = inputFromForm(form);
+        const changed = scheduledSendId && base ? changedFields(inputFromForm(base), fields) : undefined;
         const res = await previewScheduledSendAction(botId, {
           scheduledSendId,
-          fields: inputFromForm(form),
+          // An unchanged saved send goes by id alone (its saved schedule and zone).
+          ...(changed?.length === 0 ? {} : { fields, changed }),
           generate,
           sampleRegion: generate && sampleRegion.trim() ? sampleRegion.trim() : undefined,
           sampleChatType: generate ? sampleChat : undefined,

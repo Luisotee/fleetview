@@ -234,7 +234,9 @@ Members page but isn't used to sign in. Plugins: `username` + `admin` with custo
   status/content_type/audience/schedule-kind/run-status/trigger enums are closed; run
   `error`, preview `warnings` stay open. 404 on the list → "unsupported". A run delivers
   through a broadcast (`broadcast_id`). Create sends a client-minted `idempotency_key`.
-  Times render in each send's `timezone`. Validation (`lib/scheduled-sends-shared.ts`)
+  Times render in each send's `timezone`. An edit PATCHes, and a preview of a saved send
+  overrides, only the changed fields (`changedFields`): any `schedule` the bot gets is
+  recompiled in its current zone (a past one-time send then 422s). Validation (`lib/scheduled-sends-shared.ts`)
   mirrors the bot's limits; audit meta never carries the text or prompt.
 - Bug reports (`/admin/bug-reports/*`, ai-boilerplate `routes/bug_reports.py`): source
   and status are closed enums by contract; `category`/`client_id`/`conversation_type`/
@@ -263,7 +265,8 @@ Members page but isn't used to sign in. Plugins: `username` + `admin` with custo
   `/admin/prompt/effective`, Sections, legacy Whole prompt); older bots keep the whole
   editor. A section save sends the `default_hash` it loaded; a 409 or a `stale` section
   opens the diff (Use the default / Keep mine). There, `DELETE /admin/prompt` clears
-  only the whole override, so Revert follows `whole_override`, not `is_overridden`.
+  only the whole override, so Revert follows `whole_override`, not `is_overridden`, and versions
+  record `wholeOverrideActive(prompt)` (`is_overridden` is also true when only sections apply).
 
 ## Deliberately out of scope
 

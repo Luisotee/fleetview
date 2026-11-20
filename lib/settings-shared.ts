@@ -13,22 +13,31 @@ export type ProcessValueRow = SettingProcessValue & {
 const same = (a: SettingValue, b: SettingValue) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
- * Per-process values of one setting, with the stale ones marked. The bot reports
- * `restart_pending` when live processes disagree on a restart-only setting, and the process
- * that started most recently is the one that read the current value, so every process whose
- * value differs from it is stale. Sorted by process name, then instance.
+ * Per-process values of one setting, with the stale ones marked, sorted by process name,
+ * then instance. The reference value is the setting's own `value` when it is the truth: a hot,
+ * non-secret setting, whose `value` is the stored override (or default) that every process
+ * picks up on its next heartbeat. Otherwise (restart-only, where `value` is only what the api
+ * process booted with, or a masked secret) the process that started most recently read the
+ * current value, so it is the reference.
  */
-export function processValueRows(processes: SettingProcessValue[] | undefined): ProcessValueRow[] {
+export function processValueRows(
+  processes: SettingProcessValue[] | undefined,
+  setting?: { value: SettingValue; hot: boolean; secret: boolean },
+): ProcessValueRow[] {
   if (!processes || processes.length === 0) return [];
-  const newest = processes.reduce((a, b) => (parseBotDate(b.started_at) > parseBotDate(a.started_at) ? b : a));
+  const reference =
+    setting && setting.hot && !setting.secret
+      ? setting.value
+      : processes.reduce((a, b) => (parseBotDate(b.started_at) > parseBotDate(a.started_at) ? b : a)).value;
   return processes
-    .map((p) => ({ ...p, stale: !same(p.value, newest.value) }))
+    .map((p) => ({ ...p, stale: !same(p.value, reference) }))
     .sort((a, b) => a.process.localeCompare(b.process) || a.instance.localeCompare(b.instance));
 }
 
 /** True when the live processes don't all hold the same value. */
 export function processValuesDiffer(processes: SettingProcessValue[] | undefined): boolean {
-  return processValueRows(processes).some((r) => r.stale);
+  if (!processes || processes.length === 0) return false;
+  return processes.some((p) => !same(p.value, processes[0].value));
 }
 
 /** A string setting's value from /admin/settings, or null when absent or not a string. */

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 
-import { promptCodeMismatch, sectionBaseline } from "@/lib/prompt-shared";
+import { promptCodeMismatch, sectionBaseline, wholeOverrideActive } from "@/lib/prompt-shared";
 import { processValueRows, processValuesDiffer } from "@/lib/settings-shared";
 
 import {
@@ -244,5 +244,36 @@ describe("per-process setting values", () => {
     assert.equal(processValuesDiffer([api, { ...worker, value: 30 }]), false);
     assert.deepEqual(processValueRows([]), []);
     assert.deepEqual(processValueRows(undefined), []);
+  });
+
+  it("a hot, non-secret setting compares with its own value, not the newest process", () => {
+    // The worker (older) already has the new value 60; the api (newer) hasn't re-read yet.
+    const stale = (setting: { value: number; hot: boolean; secret: boolean }) =>
+      processValueRows([worker, api], setting).map((r) => [r.process, r.stale]);
+    assert.deepEqual(stale({ value: 60, hot: true, secret: false }), [
+      ["api", true],
+      ["worker", false],
+    ]);
+    // Restart-only or secret: the setting's value isn't the truth, the newest process is.
+    assert.deepEqual(stale({ value: 60, hot: false, secret: false }), [
+      ["api", false],
+      ["worker", true],
+    ]);
+    assert.deepEqual(stale({ value: 60, hot: true, secret: true }), [
+      ["api", false],
+      ["worker", true],
+    ]);
+  });
+});
+
+describe("whole override from the legacy prompt answer", () => {
+  it("is not active while section overrides apply, even though is_overridden is true", () => {
+    assert.equal(wholeOverrideActive({ is_overridden: true, sections_overridden: 2 }), false);
+  });
+  it("follows is_overridden when no section applies, or on older bots", () => {
+    assert.equal(wholeOverrideActive({ is_overridden: true, sections_overridden: 0 }), true);
+    assert.equal(wholeOverrideActive({ is_overridden: false, sections_overridden: 0 }), false);
+    assert.equal(wholeOverrideActive({ is_overridden: true }), true);
+    assert.equal(wholeOverrideActive({ is_overridden: false }), false);
   });
 });

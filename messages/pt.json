@@ -316,7 +316,8 @@
     "clearWhole": "Limpar substituição do prompt inteiro",
     "wholeOverrideStatus": "substituição do prompt inteiro · substitui todas as seções",
     "sectionsOverriddenStatus": "{count, plural, one {# seção substituída} other {# seções substituídas}} · veja a visão Seções",
-    "wholeClearedToast": "Substituição do prompt inteiro removida · as substituições de seção continuam valendo"
+    "wholeClearedToast": "Substituição do prompt inteiro removida · as substituições de seção continuam valendo",
+    "restoredSectionsKeptToast": "v{version} restaurada: a substituição completa foi removida, mas {count, plural, one {# substituição de seção continua aplicada} other {# substituições de seção continuam aplicadas}}"
   },
   "Settings": {
     "loadError": "Não foi possível carregar as configurações de tempo de execução",
@@ -495,7 +496,8 @@
     "scheduleDateInvalid": "Escolha uma data e um horário",
     "scheduleTimeInvalid": "Informe o horário como HH:MM",
     "scheduleWeekdaysRequired": "Escolha pelo menos um dia da semana",
-    "scheduleDayInvalid": "Escolha um dia de 1 a 28"
+    "scheduleDayInvalid": "Escolha um dia de 1 a 28",
+    "sectionOrphan": "Essa seção não existe mais no código do bot, então não pode ser restaurada"
   },
   "Broadcasts": {
     "loadError": "Não foi possível carregar as transmissões",

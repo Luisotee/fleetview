@@ -1,7 +1,7 @@
 "use client";
 
 import { useFormatter, useTranslations } from "next-intl";
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { Segmented } from "@/components/bot/controls";
@@ -21,6 +21,7 @@ import {
   WEEKDAYS,
   emptyForm,
   formError,
+  changedFields,
   formFromSend,
   inputFromForm,
   parseChatJids,
@@ -40,6 +41,7 @@ export function SendEditor({
   botId,
   send,
   timeZone,
+  botTimeZone,
   regions,
   platforms,
   onClose,
@@ -49,8 +51,10 @@ export function SendEditor({
   botId: string;
   /** null = a new send. */
   send: ScheduledSend | null;
-  /** The zone the schedule is read in (the send's own, or the bot's for a new one). */
+  /** The zone the saved schedule is read in (the send's own, or the bot's for a new one). */
   timeZone: string;
+  /** The bot's current zone: a changed schedule is compiled in it (the bot moves the send there). */
+  botTimeZone: string;
   /** Canonical region names from the bot; empty = free text. */
   regions: string[];
   platforms: BroadcastPlatformsResponse["platforms"];
@@ -71,6 +75,9 @@ export function SendEditor({
     setForm((cur) => ({ ...cur, [key]: value }));
 
   const invalid = formError(form);
+  const initial = useMemo(() => (send ? inputFromForm(formFromSend(send)) : null), [send]);
+  const changed = initial ? changedFields(initial, inputFromForm(form)) : null;
+  const zone = changed?.includes("schedule") ? botTimeZone : timeZone;
   const max = form.contentType === "prompt" ? SCHEDULED_SEND_LIMITS.prompt : SCHEDULED_SEND_LIMITS.text;
   const chatCount = form.audience === "chats" ? parseChatJids(form.chatJids).length : 0;
 
@@ -85,7 +92,7 @@ export function SendEditor({
     startSave(async () => {
       try {
         if (send) {
-          const res = await updateScheduledSendAction(botId, send.id, fields);
+          const res = await updateScheduledSendAction(botId, send.id, { fields, changed: changed ?? [] });
           if (!res.ok) return void toast.error(res.error);
           onSaved(res.send, false);
           return;
@@ -148,7 +155,7 @@ export function SendEditor({
           <textarea
             value={form.content}
             onChange={(e) => set("content", e.target.value)}
-            maxLength={SCHEDULED_SEND_LIMITS.text}
+            maxLength={max}
             placeholder={form.contentType === "prompt" ? t("promptPlaceholder") : t("textPlaceholder")}
             className="input mt-2 min-h-[140px] w-full resize-y py-2 leading-relaxed"
           />
@@ -162,7 +169,7 @@ export function SendEditor({
 
         <div>
           <Segmented
-            label={t("scheduleLabel", { zone: timeZone })}
+            label={t("scheduleLabel", { zone })}
             options={KINDS.map((k) => ({ value: k, label: t(`kind.${k}`) }))}
             value={form.kind}
             onChange={(k) => set("kind", k)}

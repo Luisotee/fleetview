@@ -316,7 +316,8 @@
     "clearWhole": "Rimuovi la sostituzione dell'intero prompt",
     "wholeOverrideStatus": "sostituzione dell'intero prompt · sostituisce ogni sezione",
     "sectionsOverriddenStatus": "{count, plural, one {# sezione sostituita} other {# sezioni sostituite}} · vedi la vista Sezioni",
-    "wholeClearedToast": "Sostituzione dell'intero prompt rimossa · le sostituzioni di sezione restano valide"
+    "wholeClearedToast": "Sostituzione dell'intero prompt rimossa · le sostituzioni di sezione restano valide",
+    "restoredSectionsKeptToast": "v{version} ripristinata: la sostituzione completa è rimossa, ma {count, plural, one {# sostituzione di sezione resta applicata} other {# sostituzioni di sezione restano applicate}}"
   },
   "Settings": {
     "loadError": "Impossibile caricare le impostazioni di runtime",
@@ -495,7 +496,8 @@
     "scheduleDateInvalid": "Scegli una data e un orario",
     "scheduleTimeInvalid": "Inserisci l'orario come HH:MM",
     "scheduleWeekdaysRequired": "Scegli almeno un giorno della settimana",
-    "scheduleDayInvalid": "Scegli un giorno da 1 a 28"
+    "scheduleDayInvalid": "Scegli un giorno da 1 a 28",
+    "sectionOrphan": "Questa sezione non esiste più nel codice del bot, quindi non può essere ripristinata"
   },
   "Broadcasts": {
     "loadError": "Impossibile caricare i broadcast",

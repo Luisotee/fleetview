@@ -34,20 +34,25 @@ export default async function PromptPage({ params }: { params: Promise<{ botId: 
       ])
     : [null, null, null, null];
 
-  if (!result || !result.ok) {
+  // A sections failure other than 404 is an error, not an older bot: the legacy editor would
+  // misread `is_overridden` (true when only sections apply) and offer a revert that does nothing.
+  if (!result || !result.ok || (sections && !sections.ok)) {
     const t = await getTranslations("Prompt");
+    const error =
+      result?.ok === false
+        ? result.error
+        : sections?.ok === false
+          ? sections.error
+          : { kind: "unreachable" as const, message: "Bot not found" };
     return (
       <div className="mx-auto max-w-[1500px] px-6 py-6">
-        <ApiErrorCard
-          title={t("loadError")}
-          error={result?.ok === false ? result.error : { kind: "unreachable", message: "Bot not found" }}
-        />
+        <ApiErrorCard title={t("loadError")} error={error} />
       </div>
     );
   }
 
   if (!sections?.ok || !sections.data) {
-    // Older bot (or sections failed to load): the whole-prompt editor, as before.
+    // Older bot (the sections route answers 404): the whole-prompt editor, as before.
     const versions = await listPromptVersions(botId);
     return <PromptEditor botId={botId} initial={result.data} initialVersions={versions} />;
   }
@@ -65,6 +70,7 @@ export default async function PromptPage({ params }: { params: Promise<{ botId: 
       initialWholeVersions={wholeVersions}
       initialSectionVersions={sectionVersions}
       initialEffective={effective?.ok ? effective.data : null}
+      effectiveSupported={!(effective?.ok && effective.data === null)}
       effectiveError={effective?.ok === false ? effective.error.message : null}
       processes={processes?.ok ? processes.data : null}
     />

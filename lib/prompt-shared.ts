@@ -22,3 +22,16 @@ export function promptCodeMismatch(renderedHash: string, processes: Processes | 
 export function sectionBaseline(section: Pick<PromptSection, "override" | "default">): string {
   return section.override ?? section.default;
 }
+
+/**
+ * Whether a WHOLE-prompt override is in force, from the legacy `GET /admin/prompt` answer.
+ * On sections-aware bots `is_overridden` is also true when only section overrides apply
+ * (`sections_overridden > 0`), and applied sections are always empty while a whole override
+ * is active, so a positive count means "no whole override". Older bots have no count and
+ * `is_overridden` already means the whole override. Prompt versions record THIS, so a
+ * restore never PUTs the composed section text back as a whole override (which would shadow
+ * every later section edit).
+ */
+export function wholeOverrideActive(prompt: { is_overridden: boolean; sections_overridden?: number | null }): boolean {
+  return (prompt.sections_overridden ?? 0) > 0 ? false : prompt.is_overridden;
+}

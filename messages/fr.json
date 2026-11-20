@@ -316,7 +316,8 @@
     "clearWhole": "Supprimer le remplacement du prompt entier",
     "wholeOverrideStatus": "remplacement du prompt entier · remplace toutes les sections",
     "sectionsOverriddenStatus": "{count, plural, one {# section remplacée} other {# sections remplacées}} · voir la vue Sections",
-    "wholeClearedToast": "Remplacement du prompt entier supprimé · les remplacements de section restent appliqués"
+    "wholeClearedToast": "Remplacement du prompt entier supprimé · les remplacements de section restent appliqués",
+    "restoredSectionsKeptToast": "v{version} restaurée : le remplacement complet est supprimé, mais {count, plural, one {# remplacement de section reste appliqué} other {# remplacements de section restent appliqués}}"
   },
   "Settings": {
     "loadError": "Impossible de charger les paramètres d'exécution",
@@ -495,7 +496,8 @@
     "scheduleDateInvalid": "Choisissez une date et une heure",
     "scheduleTimeInvalid": "Saisissez l'heure au format HH:MM",
     "scheduleWeekdaysRequired": "Choisissez au moins un jour de la semaine",
-    "scheduleDayInvalid": "Choisissez un jour entre 1 et 28"
+    "scheduleDayInvalid": "Choisissez un jour entre 1 et 28",
+    "sectionOrphan": "Cette section n'existe plus dans le code du bot, elle ne peut donc pas être restaurée"
   },
   "Broadcasts": {
     "loadError": "Impossible de charger les diffusions",

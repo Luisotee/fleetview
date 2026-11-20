@@ -316,7 +316,8 @@
     "clearWhole": "Überschreibung des ganzen Prompts entfernen",
     "wholeOverrideStatus": "Überschreibung des ganzen Prompts · ersetzt jeden Abschnitt",
     "sectionsOverriddenStatus": "{count, plural, one {# Abschnitt überschrieben} other {# Abschnitte überschrieben}} · siehe Ansicht Abschnitte",
-    "wholeClearedToast": "Überschreibung des ganzen Prompts entfernt · Abschnitts-Überschreibungen gelten weiter"
+    "wholeClearedToast": "Überschreibung des ganzen Prompts entfernt · Abschnitts-Überschreibungen gelten weiter",
+    "restoredSectionsKeptToast": "v{version} wiederhergestellt: Die Gesamtüberschreibung ist entfernt, aber {count, plural, one {# Abschnittsüberschreibung gilt weiterhin} other {# Abschnittsüberschreibungen gelten weiterhin}}"
   },
   "Settings": {
     "loadError": "Laufzeiteinstellungen konnten nicht geladen werden",
@@ -495,7 +496,8 @@
     "scheduleDateInvalid": "Wähle ein Datum und eine Uhrzeit",
     "scheduleTimeInvalid": "Gib die Uhrzeit als HH:MM ein",
     "scheduleWeekdaysRequired": "Wähle mindestens einen Wochentag",
-    "scheduleDayInvalid": "Wähle einen Tag von 1 bis 28"
+    "scheduleDayInvalid": "Wähle einen Tag von 1 bis 28",
+    "sectionOrphan": "Dieser Abschnitt existiert nicht mehr im Code des Bots und kann daher nicht wiederhergestellt werden"
   },
   "Broadcasts": {
     "loadError": "Broadcasts konnten nicht geladen werden",
