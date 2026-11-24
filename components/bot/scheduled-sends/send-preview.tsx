@@ -33,7 +33,7 @@ export function SendPreview({
   /** The saved send's own form: only what `form` changes from it overrides the saved send. */
   base?: ScheduledSendForm;
   scheduledSendId?: string;
-  /** False: the bot has no regions (it 422s a sample region), so no sample-region input. */
+  /** False: the bot has no regions (it ignores a sample region), so no sample-region input. */
   regionFilter?: boolean;
   timeZone: string;
   onClose: () => void;

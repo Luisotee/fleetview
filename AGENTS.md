@@ -237,8 +237,7 @@ Members page but isn't used to sign in. Plugins: `username` + `admin` with custo
   Times render in each send's `timezone`. An edit PATCHes, and a preview of a saved send
   overrides, only the changed fields (`changedFields`): any `schedule` the bot gets is
   recompiled in its current zone (a past one-time send then 422s). `region_filter: false`
-  (bots without regions) hides the Regions field and the sample region; missing = shown.
-  On the Prompt tab, a 422 for an effective-prompt sample is a "not available" note. Validation (`lib/scheduled-sends-shared.ts`)
+  (bots without regions) hides the Regions field and the sample region; missing = shown. Validation (`lib/scheduled-sends-shared.ts`)
   mirrors the bot's limits; audit meta never carries the text or prompt.
 - Bug reports (`/admin/bug-reports/*`, ai-boilerplate `routes/bug_reports.py`): source
   and status are closed enums by contract; `category`/`client_id`/`conversation_type`/
@@ -269,6 +268,7 @@ Members page but isn't used to sign in. Plugins: `username` + `admin` with custo
   opens the diff (Use the default / Keep mine). There, `DELETE /admin/prompt` clears
   only the whole override, so Revert follows `whole_override`, not `is_overridden`, and versions
   record `wholeOverrideActive(prompt)` (`is_overridden` is also true when only sections apply).
+  A 422 for an effective-prompt sample (no jid) is a "not available on this bot" note.
 
 ## Deliberately out of scope
 

@@ -550,7 +550,7 @@ export const ScheduledSendsResponseSchema = z.object({
   // zone a new send is created in. Optional so an early build without them still parses.
   regions: z.array(z.string()).optional(),
   timezone: z.string().optional(),
-  // False on bots with no regions (they 422 a non-empty `regions` / `sample_region`).
+  // False on bots with no regions (they 422 a non-empty `regions` and ignore `sample_region`).
   // Missing (older builds) = regions are offered, as before.
   region_filter: z.boolean().optional(),
 });
