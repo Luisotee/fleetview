@@ -43,6 +43,7 @@ export function SendEditor({
   timeZone,
   botTimeZone,
   regions,
+  regionFilter,
   platforms,
   onClose,
   onSaved,
@@ -57,6 +58,8 @@ export function SendEditor({
   botTimeZone: string;
   /** Canonical region names from the bot; empty = free text. */
   regions: string[];
+  /** False: the bot refuses region filters, so the field is hidden. */
+  regionFilter: boolean;
   platforms: BroadcastPlatformsResponse["platforms"];
   onClose: () => void;
   onSaved: (send: ScheduledSend, created: boolean) => void;
@@ -246,61 +249,63 @@ export function SendEditor({
           )}
         </div>
 
-        <Field label={t("regionsLabel")} hint={t("regionsHint")}>
-          <div className="flex flex-wrap gap-1.5">
-            {form.regions.map((r) => (
-              <span
-                key={r}
-                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[12px]"
-                style={{ background: "rgba(91,140,255,0.10)", border: "1px solid rgba(91,140,255,0.20)", color: "#cfd9ff" }}
-              >
-                {r}
-                <button
-                  type="button"
-                  onClick={() => set("regions", form.regions.filter((x) => x !== r))}
-                  className="ml-1 text-[var(--fg-3)] hover:text-rose-300"
-                  aria-label={t("removeRegion", { region: r })}
+        {regionFilter && (
+          <Field label={t("regionsLabel")} hint={t("regionsHint")}>
+            <div className="flex flex-wrap gap-1.5">
+              {form.regions.map((r) => (
+                <span
+                  key={r}
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[12px]"
+                  style={{ background: "rgba(91,140,255,0.10)", border: "1px solid rgba(91,140,255,0.20)", color: "#cfd9ff" }}
                 >
-                  <Icon name="x" size={10} />
-                </button>
-              </span>
-            ))}
-          </div>
-          {regions.length > 0 ? (
-            <select
-              className="input mt-2 w-full cursor-pointer pr-8"
-              value=""
-              onChange={(e) => addRegion(e.target.value)}
-            >
-              <option value="">{t("addRegion")}</option>
-              {regions
-                .filter((r) => !form.regions.includes(r))
-                .map((r) => (
-                  <option key={r} value={r}>
-                    {r}
-                  </option>
-                ))}
-            </select>
-          ) : (
-            <div className="mt-2 flex gap-2">
-              <input
-                className="input flex-1"
-                value={regionDraft}
-                placeholder={t("regionPlaceholder")}
-                onChange={(e) => setRegionDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    addRegion(regionDraft);
-                  }
-                }}
-              />
-              <Button size="sm" variant="secondary" icon="plus" onClick={() => addRegion(regionDraft)}>
-                {t("add")}
-              </Button>
+                  {r}
+                  <button
+                    type="button"
+                    onClick={() => set("regions", form.regions.filter((x) => x !== r))}
+                    className="ml-1 text-[var(--fg-3)] hover:text-rose-300"
+                    aria-label={t("removeRegion", { region: r })}
+                  >
+                    <Icon name="x" size={10} />
+                  </button>
+                </span>
+              ))}
             </div>
-          )}
-        </Field>
+            {regions.length > 0 ? (
+              <select
+                className="input mt-2 w-full cursor-pointer pr-8"
+                value=""
+                onChange={(e) => addRegion(e.target.value)}
+              >
+                <option value="">{t("addRegion")}</option>
+                {regions
+                  .filter((r) => !form.regions.includes(r))
+                  .map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+              </select>
+            ) : (
+              <div className="mt-2 flex gap-2">
+                <input
+                  className="input flex-1"
+                  value={regionDraft}
+                  placeholder={t("regionPlaceholder")}
+                  onChange={(e) => setRegionDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      addRegion(regionDraft);
+                    }
+                  }}
+                />
+                <Button size="sm" variant="secondary" icon="plus" onClick={() => addRegion(regionDraft)}>
+                  {t("add")}
+                </Button>
+              </div>
+            )}
+          </Field>
+        )}
 
         {platforms.length > 0 && (
           <Field label={t("platformsLabel")} hint={form.platforms.length === 0 ? t("allPlatformsNote") : undefined}>

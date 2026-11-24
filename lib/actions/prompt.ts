@@ -305,6 +305,8 @@ export type EffectiveResult =
       error: string;
       /** 404 for a query with a jid: the route exists (the page checked), so the user is unknown. */
       unknownUser?: boolean;
+      /** 422 for a sample (no jid): the bot has no such chat on that surface (e.g. no Telegram). */
+      unavailable?: boolean;
     };
 
 export async function getEffectivePromptAction(botId: string, input: unknown): Promise<EffectiveResult> {
@@ -318,6 +320,9 @@ export async function getEffectivePromptAction(botId: string, input: unknown): P
     const failure = toFailure(err);
     if (parsed.data.jid && failure.kind === "http" && failure.status === 404) {
       return { ok: false, error: t("userNotFound"), unknownUser: true };
+    }
+    if (!parsed.data.jid && failure.kind === "http" && failure.status === 422) {
+      return { ok: false, error: failure.message, unavailable: true };
     }
     return { ok: false, error: failure.message };
   }

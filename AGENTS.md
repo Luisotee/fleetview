@@ -236,7 +236,9 @@ Members page but isn't used to sign in. Plugins: `username` + `admin` with custo
   through a broadcast (`broadcast_id`). Create sends a client-minted `idempotency_key`.
   Times render in each send's `timezone`. An edit PATCHes, and a preview of a saved send
   overrides, only the changed fields (`changedFields`): any `schedule` the bot gets is
-  recompiled in its current zone (a past one-time send then 422s). Validation (`lib/scheduled-sends-shared.ts`)
+  recompiled in its current zone (a past one-time send then 422s). `region_filter: false`
+  (bots without regions) hides the Regions field and the sample region; missing = shown.
+  On the Prompt tab, a 422 for an effective-prompt sample is a "not available" note. Validation (`lib/scheduled-sends-shared.ts`)
   mirrors the bot's limits; audit meta never carries the text or prompt.
 - Bug reports (`/admin/bug-reports/*`, ai-boilerplate `routes/bug_reports.py`): source
   and status are closed enums by contract; `category`/`client_id`/`conversation_type`/

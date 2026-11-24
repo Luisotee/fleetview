@@ -50,6 +50,8 @@ export function EffectiveView({
   const [jid, setJid] = useState("");
   const [data, setData] = useState<EffectivePrompt | null>(initial);
   const [error, setError] = useState<string | null>(initialError);
+  // The bot refused this sample (422): a note, not an error.
+  const [unavailable, setUnavailable] = useState(false);
   const [users, setUsers] = useState<UserSummary[] | null>(null);
   const [loading, startLoad] = useTransition();
   // Only the latest request may write, so a slow answer for an old selection can't win.
@@ -64,14 +66,17 @@ export function EffectiveView({
         if (res.ok) {
           setData(res.effective);
           setError(null);
+          setUnavailable(false);
         } else {
           // Drop the old render: it belongs to the previous selection, not the one now shown.
           setData(null);
-          setError(res.error);
+          setUnavailable(res.unavailable === true);
+          setError(res.unavailable ? null : res.error);
         }
       } catch {
         if (mine !== seq.current) return;
         setData(null);
+        setUnavailable(false);
         setError(tErr("actionFailed"));
       }
     });
@@ -185,7 +190,13 @@ export function EffectiveView({
         </Notice>
       )}
 
-      {!data && !error && <div className="card p-6 text-[13px] text-[var(--fg-2)]">{t("unsupported")}</div>}
+      {unavailable && (
+        <Notice tone="info" icon="alertCircle">
+          {t("sampleUnavailable")}
+        </Notice>
+      )}
+
+      {!data && !error && !unavailable && <div className="card p-6 text-[13px] text-[var(--fg-2)]">{t("unsupported")}</div>}
 
       {data && (
         <div className={cn("card overflow-hidden transition-opacity", loading && "opacity-60")}>

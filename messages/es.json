@@ -772,7 +772,8 @@
     "shadowed": "No aplicada",
     "orphan": "Huérfana",
     "deleteOrphan": "Eliminar",
-    "orphanNotice": "Este texto guardado pertenece a una sección que el código ya no tiene, así que nunca se aplica. Elimínalo cuando hayas pasado lo que aún sirva a otra sección."
+    "orphanNotice": "Este texto guardado pertenece a una sección que el código ya no tiene, así que nunca se aplica. Elimínalo cuando hayas pasado lo que aún sirva a otra sección.",
+    "sampleUnavailable": "Esta muestra no está disponible en este bot (no tiene ese tipo de chat en esta superficie)."
   },
   "ScheduledSends": {
     "loadError": "No se pudieron cargar los envíos programados",
@@ -929,7 +930,7 @@
     "readOnly": "Solo lectura",
     "recapWhen": "Semanal, {day} a las {time} ({zone})",
     "recapReach": "{groups, plural, one {# grupo} other {# grupos}}, {subscribers, plural, one {# suscriptor} other {# suscriptores}}",
-    "recapManaged": "Se gestiona con los ajustes weekly_recap_* del bot y las elecciones de cada chat, no aquí.",
+    "recapManaged": "Se gestiona con los ajustes propios del bot para el resumen semanal y con las elecciones de cada chat, no aquí.",
     "recapPrompt": "Prompt por defecto"
   }
 }

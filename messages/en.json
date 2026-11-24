@@ -772,7 +772,8 @@
     "shadowed": "Not applied",
     "orphan": "Orphan",
     "deleteOrphan": "Delete",
-    "orphanNotice": "This saved text belongs to a section the code no longer has, so it is never applied. Delete it once you've moved anything still useful into another section."
+    "orphanNotice": "This saved text belongs to a section the code no longer has, so it is never applied. Delete it once you've moved anything still useful into another section.",
+    "sampleUnavailable": "This sample isn't available on this bot (it has no such chat on this surface)."
   },
   "ScheduledSends": {
     "loadError": "Couldn't load scheduled sends",
@@ -929,7 +930,7 @@
     "readOnly": "Read-only",
     "recapWhen": "Weekly, {day} at {time} ({zone})",
     "recapReach": "{groups, plural, one {# group} other {# groups}}, {subscribers, plural, one {# subscriber} other {# subscribers}}",
-    "recapManaged": "Managed by the bot's weekly_recap_* settings and its chats' own choices, not here.",
+    "recapManaged": "Managed by the bot's own weekly recap or summary settings and its chats' choices, not here.",
     "recapPrompt": "Default prompt"
   }
 }

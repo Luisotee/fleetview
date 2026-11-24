@@ -772,7 +772,8 @@
     "shadowed": "Nicht angewendet",
     "orphan": "Verwaist",
     "deleteOrphan": "Löschen",
-    "orphanNotice": "Dieser gespeicherte Text gehört zu einem Abschnitt, den der Code nicht mehr hat, daher wird er nie angewendet. Lösche ihn, nachdem du Brauchbares in einen anderen Abschnitt übernommen hast."
+    "orphanNotice": "Dieser gespeicherte Text gehört zu einem Abschnitt, den der Code nicht mehr hat, daher wird er nie angewendet. Lösche ihn, nachdem du Brauchbares in einen anderen Abschnitt übernommen hast.",
+    "sampleUnavailable": "Dieses Beispiel ist auf diesem Bot nicht verfügbar (er hat diesen Chat-Typ auf dieser Oberfläche nicht)."
   },
   "ScheduledSends": {
     "loadError": "Geplante Sendungen konnten nicht geladen werden",
@@ -929,7 +930,7 @@
     "readOnly": "Nur lesen",
     "recapWhen": "Wöchentlich, {day} um {time} ({zone})",
     "recapReach": "{groups, plural, one {# Gruppe} other {# Gruppen}}, {subscribers, plural, one {# Abonnent} other {# Abonnenten}}",
-    "recapManaged": "Wird über die weekly_recap_*-Einstellungen des Bots und die Wahl jedes Chats verwaltet, nicht hier.",
+    "recapManaged": "Wird über die eigenen Einstellungen des Bots für den Wochenrückblick bzw. die Wochenzusammenfassung und die Wahl jedes Chats verwaltet, nicht hier.",
     "recapPrompt": "Standard-Prompt"
   }
 }

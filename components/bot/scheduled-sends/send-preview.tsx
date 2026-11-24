@@ -24,6 +24,7 @@ export function SendPreview({
   form,
   base,
   scheduledSendId,
+  regionFilter = true,
   timeZone,
   onClose,
 }: {
@@ -32,6 +33,8 @@ export function SendPreview({
   /** The saved send's own form: only what `form` changes from it overrides the saved send. */
   base?: ScheduledSendForm;
   scheduledSendId?: string;
+  /** False: the bot has no regions (it 422s a sample region), so no sample-region input. */
+  regionFilter?: boolean;
   timeZone: string;
   onClose: () => void;
 }) {
@@ -59,7 +62,7 @@ export function SendPreview({
           // An unchanged saved send goes by id alone (its saved schedule and zone).
           ...(changed?.length === 0 ? {} : { fields, changed }),
           generate,
-          sampleRegion: generate && sampleRegion.trim() ? sampleRegion.trim() : undefined,
+          sampleRegion: generate && regionFilter && sampleRegion.trim() ? sampleRegion.trim() : undefined,
           sampleChatType: generate ? sampleChat : undefined,
         });
         if (mine !== seq.current) return;
@@ -177,15 +180,17 @@ export function SendPreview({
           {form.contentType === "prompt" && (
             <div className="hairline-t pt-4">
               <div className="flex flex-wrap items-end gap-3">
-                <div>
-                  <div className="mb-1.5 text-[12px] font-semibold">{t("sampleRegion")}</div>
-                  <input
-                    className="input w-48"
-                    value={sampleRegion}
-                    onChange={(e) => setSampleRegion(e.target.value)}
-                    placeholder={t("sampleRegionPlaceholder")}
-                  />
-                </div>
+                {regionFilter && (
+                  <div>
+                    <div className="mb-1.5 text-[12px] font-semibold">{t("sampleRegion")}</div>
+                    <input
+                      className="input w-48"
+                      value={sampleRegion}
+                      onChange={(e) => setSampleRegion(e.target.value)}
+                      placeholder={t("sampleRegionPlaceholder")}
+                    />
+                  </div>
+                )}
                 <Segmented
                   label={t("sampleChat")}
                   options={(["private", "group"] as const).map((c) => ({ value: c, label: t(`chatType.${c}`) }))}

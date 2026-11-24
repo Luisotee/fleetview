@@ -91,6 +91,13 @@ describe("scheduled-send schemas", () => {
     assert.equal(full.scheduled_sends[0].schedule.kind, "weekly");
   });
 
+  it("parse region_filter when the bot sends it, and leave it absent on older builds", () => {
+    const base = { scheduled_sends: [], total: 0, limit: 20, offset: 0, weekly_recap: RECAP, regions: [] };
+    assert.equal(ScheduledSendsResponseSchema.parse({ ...base, region_filter: false }).region_filter, false);
+    assert.equal(ScheduledSendsResponseSchema.parse({ ...base, region_filter: true }).region_filter, true);
+    assert.equal(ScheduledSendsResponseSchema.parse(base).region_filter, undefined);
+  });
+
   it("parse every schedule kind as stored", () => {
     for (const schedule of [
       { kind: "once", run_at: "2026-12-01T09:00:00" },

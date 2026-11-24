@@ -67,6 +67,7 @@ export default async function ScheduledSendsPage({ params }: { params: Promise<{
       pageSize={PAGE_SIZE}
       weeklyRecap={list.data.weekly_recap}
       regions={list.data.regions ?? []}
+      regionFilter={list.data.region_filter !== false}
       timeZone={pickTimeZone(timeZone)}
       platforms={platforms?.ok ? platforms.data.platforms : []}
     />
