@@ -772,7 +772,8 @@
     "shadowed": "Non applicata",
     "orphan": "Orfana",
     "deleteOrphan": "Elimina",
-    "orphanNotice": "Questo testo salvato appartiene a una sezione che il codice non ha più, quindi non viene mai applicato. Eliminalo dopo aver spostato ciò che serve ancora in un'altra sezione."
+    "orphanNotice": "Questo testo salvato appartiene a una sezione che il codice non ha più, quindi non viene mai applicato. Eliminalo dopo aver spostato ciò che serve ancora in un'altra sezione.",
+    "sampleUnavailable": "Questo esempio non è disponibile su questo bot (non ha questo tipo di chat su questa superficie)."
   },
   "ScheduledSends": {
     "loadError": "Impossibile caricare gli invii programmati",
@@ -929,7 +930,7 @@
     "readOnly": "Sola lettura",
     "recapWhen": "Settimanale, {day} alle {time} ({zone})",
     "recapReach": "{groups, plural, one {# gruppo} other {# gruppi}}, {subscribers, plural, one {# iscritto} other {# iscritti}}",
-    "recapManaged": "Gestito dalle impostazioni weekly_recap_* del bot e dalle scelte di ogni chat, non qui.",
+    "recapManaged": "Gestito dalle impostazioni del bot per il riepilogo o il sommario settimanale e dalle scelte di ogni chat, non qui.",
     "recapPrompt": "Prompt predefinito"
   }
 }

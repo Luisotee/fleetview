@@ -69,6 +69,7 @@ export function ScheduledSends({
   pageSize,
   weeklyRecap,
   regions,
+  regionFilter,
   timeZone,
   platforms,
 }: {
@@ -78,6 +79,8 @@ export function ScheduledSends({
   pageSize: number;
   weeklyRecap: WeeklyRecapSummary;
   regions: string[];
+  /** False when the bot can't filter by region: no Regions field, no sample region. */
+  regionFilter: boolean;
   /** The zone a new send is created in. */
   timeZone: string;
   platforms: BroadcastPlatformsResponse["platforms"];
@@ -259,6 +262,7 @@ export function ScheduledSends({
           timeZone={pickTimeZone(editing.send?.timezone, timeZone)}
           botTimeZone={timeZone}
           regions={regions}
+          regionFilter={regionFilter}
           platforms={platforms}
           onClose={() => setEditing(null)}
           onPreview={(form) => {
@@ -286,6 +290,7 @@ export function ScheduledSends({
           form={previewing.form}
           base={previewing.base}
           scheduledSendId={previewing.id}
+          regionFilter={regionFilter}
           timeZone={previewing.timeZone}
           onClose={() => setPreviewing(null)}
         />
