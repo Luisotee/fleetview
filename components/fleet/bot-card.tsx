@@ -12,6 +12,7 @@ import {
 } from "@/components/primitives";
 import type { Overview } from "@/lib/bot-api";
 import type { Bot } from "@/lib/bots-shared";
+import { isLlamaCreditsLow } from "@/lib/llama-credits";
 
 export type FleetBotView = {
   bot: Bot;
@@ -75,6 +76,15 @@ export async function BotCard({ view, index = 0 }: { view: FleetBotView; index?:
             >
               <Icon name="bug" size={11} />
               {t("openBugReports", { count: overview.open_bug_reports })}
+            </span>
+          )}
+          {isLlamaCreditsLow(overview?.llama_credits) && (
+            <span
+              className={`${overview?.open_bug_reports ? "" : "ml-auto "}inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium`}
+              style={{ background: "rgba(245,180,84,0.10)", color: "#fcd34d", border: "1px solid rgba(245,180,84,0.25)" }}
+            >
+              <Icon name="alert" size={11} />
+              {t("llamaCreditsLow")}
             </span>
           )}
         </div>

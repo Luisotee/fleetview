@@ -19,6 +19,8 @@ import {
 import { getHealth, getOverview, tryBot, type DepState } from "@/lib/bot-api";
 import { getAuthorizedConnection, getVisibleBot } from "@/lib/access";
 import { getCurrentUserOrNull } from "@/lib/current-user";
+import { isLlamaCreditsLow } from "@/lib/llama-credits";
+import { parseBotDate } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -108,6 +110,8 @@ export default async function OverviewPage({ params }: { params: Promise<{ botId
     ? (["postgres", "redis"] as const).filter((k) => checks[k] !== "ok")
     : ["postgres", "redis"];
   const status: Status = health?.ok ? health.data.status : "down";
+  // null/absent = older bot, no LLAMA_CLOUD_API_KEY, or an unreadable balance: show nothing.
+  const credits = overview?.ok ? overview.data.llama_credits : null;
 
   return (
     <div className="mx-auto max-w-[1400px] px-4 pb-24 pt-6 md:px-6 md:pb-6">
@@ -176,6 +180,45 @@ export default async function OverviewPage({ params }: { params: Promise<{ botId
           />
         </div>
       </div>
+
+      {credits && (
+        <div className="card mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="shrink-0 rounded-md bg-[var(--bg-2)] p-2">
+              <Icon name="fileText" size={16} className="text-[var(--fg-1)]" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--fg-3)]">
+                {t("llamaCredits")}
+              </div>
+              <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
+                <span className="font-mono text-[18px] font-semibold tabular-nums">
+                  {f.number(credits.remaining)}
+                </span>
+                <span className="text-[12px] text-[var(--fg-2)]">{t("llamaCreditsLeft")}</span>
+              </div>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-[var(--fg-2)]">
+            {isLlamaCreditsLow(credits) && (
+              <Badge tone={credits.remaining === 0 ? "bad" : "warn"}>
+                <Icon name="alert" size={11} />
+                {credits.remaining === 0 ? t("llamaCreditsEmpty") : t("llamaCreditsLow")}
+              </Badge>
+            )}
+            <span>{t("llamaCreditsReserve", { count: f.number(credits.reserve) })}</span>
+            {credits.tier && <span>{t("llamaCreditsTier", { tier: credits.tier })}</span>}
+            {credits.resets_at && (
+              <span>
+                {t("llamaCreditsResets", {
+                  date: f.dateTime(parseBotDate(credits.resets_at), { dateStyle: "medium", timeZone: "UTC" }),
+                })}
+              </span>
+            )}
+            <span className="text-[var(--fg-3)]">{t("llamaCreditsShared")}</span>
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         {/* Health */}

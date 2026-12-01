@@ -246,6 +246,10 @@ Members page but isn't used to sign in. Plugins: `username` + `admin` with custo
   is `null` after the user's `/clean`. The Fleet card shows `open_bug_reports` from
   `/admin/overview` (absent on older bots). Audit meta never carries the note or
   context, because they can quote the user's chat.
+- LlamaParse credits: `/admin/overview` may carry `llama_credits` `{remaining, reserve, resets_at, tier}`,
+  `null` (no key / unreadable) or be absent (older bot): both render nothing. `remaining` 0 is real. The
+  pool is one org shared by every bot with the same key. The Overview tab shows it; the Fleet card warns
+  when `remaining <= reserve` (`isLlamaCreditsLow`). A malformed value parses to `null`, never failing the overview.
 - Contact (`GET /contact`, public, no key): `{whatsapp, telegram}`, each null when
   unknown; the schema is lenient (extra keys stripped, http(s) URLs only). The detail
   header (phones: Overview hero) shows "Chat with the bot" split buttons
