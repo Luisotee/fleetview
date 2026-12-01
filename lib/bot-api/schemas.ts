@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { parseBotDate } from "@/lib/utils";
+
 /**
  * Zod schemas mirroring the bot's HTTP contract EXACTLY (see the backend's
  * routes/admin.py + schemas.py). Every bot-API response is validated against
@@ -36,8 +38,15 @@ export type HealthRaw = z.infer<typeof HealthRawSchema>;
 export const LlamaCreditsSchema = z.object({
   remaining: z.number(), // 0 is a real "none left"
   reserve: z.number(),
-  resets_at: z.string().nullable().optional(), // ISO string, naive UTC (parseBotDate)
-  tier: z.string().optional(),
+  // ISO string, naive UTC (parseBotDate). An unparseable one is dropped to null: formatting an
+  // Invalid Date would throw and crash the page.
+  resets_at: z
+    .string()
+    .refine((s) => !Number.isNaN(parseBotDate(s).getTime()))
+    .nullable()
+    .optional()
+    .catch(null),
+  tier: z.string().nullable().optional(),
 });
 export type LlamaCredits = z.infer<typeof LlamaCreditsSchema>;
 

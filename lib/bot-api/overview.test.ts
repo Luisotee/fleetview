@@ -29,6 +29,18 @@ describe("OverviewSchema llama_credits", () => {
     assert.equal(parsed.llama_credits?.resets_at, null);
   });
 
+  it("drops only an unparseable reset date, keeping the balance", () => {
+    const parsed = OverviewSchema.parse({ ...BASE, llama_credits: { ...CREDITS, resets_at: "unknown" } });
+    assert.equal(parsed.llama_credits?.resets_at, null);
+    assert.equal(parsed.llama_credits?.remaining, 1200);
+  });
+
+  it("keeps the balance when tier is null", () => {
+    const parsed = OverviewSchema.parse({ ...BASE, llama_credits: { ...CREDITS, tier: null } });
+    assert.equal(parsed.llama_credits?.remaining, 1200);
+    assert.equal(parsed.llama_credits?.tier, null);
+  });
+
   it("reads null (no key / unreadable balance) as null", () => {
     assert.equal(OverviewSchema.parse({ ...BASE, llama_credits: null }).llama_credits, null);
   });
