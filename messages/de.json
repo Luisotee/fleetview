@@ -35,6 +35,7 @@
     "cardMessages": "Nachrichten gesamt",
     "cardKbDocs": "KB-Dokumente",
     "openBugReports": "{count, plural, one {# offener Bug} other {# offene Bugs}}",
+    "llamaCreditsLow": "LlamaParse-Guthaben niedrig",
     "open": "öffnen",
     "connectBot": "Bot verbinden",
     "connectCardTitle": "Einen Bot verbinden",
@@ -82,6 +83,14 @@
     "toastConnected": "Bot verbunden — Zustand und Konfiguration werden abgerufen…"
   },
   "BotDetail": {
+    "llamaCredits": "LlamaParse-Guthaben",
+    "llamaCreditsLeft": "Guthaben übrig",
+    "llamaCreditsLow": "Niedrig",
+    "llamaCreditsEmpty": "Aufgebraucht",
+    "llamaCreditsReserve": "Reserve {count}",
+    "llamaCreditsTier": "Stufe {tier}",
+    "llamaCreditsResets": "Zurücksetzung am {date}",
+    "llamaCreditsShared": "Geteilt von allen Bots mit demselben Schlüssel",
     "health": "Zustand",
     "dependencyStatus": "Abhängigkeitsstatus",
     "allChecksPassing": "Alle Prüfungen bestanden",

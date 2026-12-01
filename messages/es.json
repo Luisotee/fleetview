@@ -35,6 +35,7 @@
     "cardMessages": "Mensajes totales",
     "cardKbDocs": "Docs de KB",
     "openBugReports": "{count, plural, one {# error abierto} other {# errores abiertos}}",
+    "llamaCreditsLow": "Créditos bajos de LlamaParse",
     "open": "abrir",
     "connectBot": "Conectar bot",
     "connectCardTitle": "Conectar un bot",
@@ -82,6 +83,14 @@
     "toastConnected": "Bot conectado — obteniendo estado y configuración…"
   },
   "BotDetail": {
+    "llamaCredits": "Créditos de LlamaParse",
+    "llamaCreditsLeft": "créditos restantes",
+    "llamaCreditsLow": "Bajo",
+    "llamaCreditsEmpty": "Sin créditos",
+    "llamaCreditsReserve": "Reserva {count}",
+    "llamaCreditsTier": "Nivel {tier}",
+    "llamaCreditsResets": "Se restablece {date}",
+    "llamaCreditsShared": "Compartido por todos los bots que usan la misma clave",
     "health": "Estado",
     "dependencyStatus": "Estado de dependencias",
     "allChecksPassing": "Todas las comprobaciones correctas",

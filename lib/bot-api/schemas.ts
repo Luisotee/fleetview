@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { parseBotDate } from "@/lib/utils";
+
 /**
  * Zod schemas mirroring the bot's HTTP contract EXACTLY (see the backend's
  * routes/admin.py + schemas.py). Every bot-API response is validated against
@@ -30,6 +32,24 @@ export const HealthRawSchema = z.object({
 export type HealthRaw = z.infer<typeof HealthRawSchema>;
 
 // ── Overview ─────────────────────────────────────────────────────────────────
+// LlamaParse credits (curupira-bot `llama_credits.py`). The pool is one org shared by every
+// bot using the same key, so several bots can show the same number. Lenient on purpose:
+// a drifted shape must not take the whole overview (users, messages, KB) down with it.
+export const LlamaCreditsSchema = z.object({
+  remaining: z.number(), // 0 is a real "none left"
+  reserve: z.number(),
+  // ISO string, naive UTC (parseBotDate). An unparseable one is dropped to null: formatting an
+  // Invalid Date would throw and crash the page.
+  resets_at: z
+    .string()
+    .refine((s) => !Number.isNaN(parseBotDate(s).getTime()))
+    .nullable()
+    .optional()
+    .catch(null),
+  tier: z.string().nullable().optional(),
+});
+export type LlamaCredits = z.infer<typeof LlamaCreditsSchema>;
+
 // GET /admin/overview -> lifetime totals
 export const OverviewSchema = z.object({
   users: z.number(),
@@ -37,6 +57,9 @@ export const OverviewSchema = z.object({
   knowledge_base_documents: z.number(),
   // Added with bug reports; bots that predate them omit it (missing, not zero).
   open_bug_reports: z.number().optional(),
+  // Absent on older bots; null when the bot has no LLAMA_CLOUD_API_KEY or the balance is
+  // unreadable. Both render nothing. `.catch(null)` keeps a malformed value from failing the parse.
+  llama_credits: LlamaCreditsSchema.nullable().optional().catch(null),
 });
 export type Overview = z.infer<typeof OverviewSchema>;
 
