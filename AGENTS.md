@@ -31,7 +31,8 @@ user" assumptions elsewhere.
 
 ## Backend contract source of truth
 
-The bots are the **ai-boilerplate** project at `/home/ubuntu/projects/ai-boilerplate`.
+The bots are the **ai-boilerplate** project (sibling checkout; its location is in your
+agent-mesh guidance, `mesh guidance`).
 Consult it whenever you change the bot-API layer, because our Zod schemas must mirror
 its serializers. Key files under `packages/ai-api/src/ai_api/`:
 `routes/admin.py` (the `/admin/*` endpoints), `routes/health.py`,
