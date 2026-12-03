@@ -101,7 +101,6 @@ function depState(value: string | boolean | undefined): DepState {
   return "fail";
 }
 
-/** True once we've found a body that actually carries dependency checks. */
 /**
  * One URL path segment built from an id or key. encodeURIComponent leaves "." and
  * ".." as they are, and WHATWG URL then collapses them, which would retarget the
@@ -112,6 +111,7 @@ function pathSeg(value: string): string {
   return encodeURIComponent(value);
 }
 
+/** True once we've found a body that actually carries dependency checks. */
 function hasChecks(raw: HealthRaw): boolean {
   const c = raw.checks;
   return !!c && (c.postgres !== undefined || c.database !== undefined || c.redis !== undefined);
