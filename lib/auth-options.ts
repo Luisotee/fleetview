@@ -60,7 +60,23 @@ export function buildAuthOptions(
     baseURL: process.env.BETTER_AUTH_URL,
     // Login is email + password only. The username plugin stays for sign-up
     // (members pick one to identify them), so close its sign-in route.
-    disabledPaths: ["/sign-in/username"],
+    //
+    // The admin routes below are also closed over HTTP: the Members server
+    // actions (lib/actions/members.ts) do the same work through `auth.api.*`
+    // and add the audit row, bot-grant clearing and session revocation, which
+    // the raw routes would skip. `disabledPaths` is checked only in Better
+    // Auth's HTTP router `onRequest` (and the OpenAPI generator), never on
+    // direct `auth.api.*` calls, so the server actions keep working. Nothing
+    // in the client bundle calls these routes (authClient only does
+    // signIn.email and signOut). Paths are relative to the base path.
+    disabledPaths: [
+      "/sign-in/username",
+      "/admin/set-role",
+      "/admin/remove-user",
+      "/admin/set-user-password",
+      "/admin/impersonate-user",
+      "/update-session",
+    ],
     database: drizzleAdapter(db, {
       provider: "pg",
       schema: { user, session, account, verification },

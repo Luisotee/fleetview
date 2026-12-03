@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { requireAdmin } from "@/lib/current-user";
+import { genericErrorMessage, isInternalDbError } from "@/lib/safe-error";
 import {
   CHANNELS,
   createBot,
@@ -23,23 +24,43 @@ type ErrorT = Awaited<ReturnType<typeof getTranslations<"Errors">>>;
 
 const channelSchema = z.enum(CHANNELS);
 
+// A bot URL must be plain http(s) without embedded credentials (userinfo).
+function isPlainHttpUrl(value: string): boolean {
+  try {
+    const u = new URL(value);
+    return (u.protocol === "http:" || u.protocol === "https:") && !u.username && !u.password;
+  } catch {
+    return false;
+  }
+}
+
+// Printable ASCII only, so the key can never be an illegal HTTP header value.
+const API_KEY_RE = /^[\x21-\x7E]+$/;
+
 // Every Zod `.message` in this file MUST be a key under the "Errors" namespace:
 // it is passed straight to `t()` (see firstError), so a free-text message would
 // render as a missing key. The action resolves the key once it knows the locale.
 const baseSchema = z.object({
   name: z.string().trim().min(1, "nameRequired"),
-  baseUrl: z.string().trim().url("baseUrlInvalid"),
+  baseUrl: z.string().trim().url("baseUrlInvalid").refine(isPlainHttpUrl, "baseUrlInvalid"),
   channels: z.array(channelSchema).min(1, "channelRequired"),
-  avatarColor: z.string().trim().optional(),
+  // The form only submits 6-digit hex swatches.
+  avatarColor: z
+    .string()
+    .trim()
+    .optional()
+    .refine((v) => !v || /^#[0-9a-fA-F]{6}$/.test(v), "invalidInput"),
   description: z.string().trim().optional(),
 });
 
-// Guards throw "forbidden"/"unauthenticated" (Errors keys); anything else is surfaced verbatim.
+// Guards throw "forbidden"/"unauthenticated" (Errors keys); anything else is surfaced
+// verbatim, except database driver errors (they carry SQL and parameters).
 function errMsg(err: unknown, t: ErrorT, fallback: Parameters<ErrorT>[0]): string {
   if (err instanceof Error) {
     if (err.message === "forbidden" || err.message === "unauthenticated") {
       return t(err.message as Parameters<ErrorT>[0]);
     }
+    if (isInternalDbError(err)) return genericErrorMessage(err, t(fallback));
     return err.message;
   }
   return t(fallback);
@@ -71,6 +92,9 @@ export async function createBotAction(_prev: ActionState, formData: FormData): P
   }
   if (!raw.apiKey.trim()) {
     return { ok: false, error: t("apiKeyRequired") };
+  }
+  if (!API_KEY_RE.test(raw.apiKey.trim())) {
+    return { ok: false, error: t("invalidInput") };
   }
 
   try {
@@ -107,6 +131,10 @@ export async function updateBotAction(_prev: ActionState, formData: FormData): P
   const parsed = baseSchema.safeParse(raw);
   if (!parsed.success) {
     return { ok: false, error: firstError(t, parsed.error) };
+  }
+
+  if (raw.apiKey.trim() && !API_KEY_RE.test(raw.apiKey.trim())) {
+    return { ok: false, error: t("invalidInput") };
   }
 
   try {

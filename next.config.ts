@@ -11,6 +11,20 @@ const nextConfig: NextConfig = {
       bodySizeLimit: "55mb",
     },
   },
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "X-Frame-Options", value: "DENY" },
+          // Only frame-ancestors: a full CSP would block Next's inline scripts.
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+        ],
+      },
+    ];
+  },
 };
 
 // Default request config path: ./i18n/request.ts

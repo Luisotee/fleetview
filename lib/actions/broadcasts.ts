@@ -39,6 +39,11 @@ const CreateSchema = TargetSchema.extend({
   idempotencyKey: z.uuid(),
 });
 
+const PageSchema = z.object({
+  limit: z.number().int().min(1).max(200),
+  offset: z.number().int().min(0).max(1_000_000),
+});
+
 export type BroadcastResult = { ok: true; broadcast: Broadcast } | { ok: false; error: string };
 export type PreviewResult = { ok: true; preview: BroadcastPreviewResponse } | { ok: false; error: string };
 export type BroadcastsResult = { ok: true; data: BroadcastsResponse } | { ok: false; error: string };
@@ -146,6 +151,7 @@ export async function listBroadcastsAction(
   limit: number,
   offset: number,
 ): Promise<BroadcastsResult> {
+  if (!PageSchema.safeParse({ limit, offset }).success) return invalidInput();
   try {
     const conn = await getBotConnectionOr404(botId);
     return { ok: true, data: await listBroadcasts(conn, { limit, offset }) };
@@ -163,6 +169,7 @@ export async function listRecipientsAction(
 ): Promise<RecipientsResult> {
   const parsedStatus = status === null ? undefined : BroadcastRecipientStatusSchema.safeParse(status);
   if (parsedStatus && !parsedStatus.success) return invalidInput();
+  if (!PageSchema.safeParse({ limit, offset }).success) return invalidInput();
   try {
     const conn = await getBotConnectionOr404(botId);
     const data = await getBroadcastRecipients(conn, broadcastId, {
