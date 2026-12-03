@@ -12,6 +12,8 @@
  * runs with `enableInviteGate: false` so the first admin can be created before
  * any invitation exists.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError } from "better-auth/api";
 import { admin, username } from "better-auth/plugins";
@@ -30,8 +32,17 @@ export type Role = (typeof ROLES)[number];
 
 // How recently the invite must have been claimed (via its token, in
 // acceptInviteAction) for the sign-up gate to honor it. The claim and the gate
-// read happen in the same request, so this only needs to tolerate retries.
+// read happen in the same request, so this only needs to tolerate retries. The
+// claim alone is not enough (it is matched by email); see `inviteSignUpContext`.
 const CLAIM_WINDOW_MS = 10 * 60_000;
+
+/**
+ * Marks a sign-up that acceptInviteAction runs itself, for one invited email.
+ * The gate honors an invite only inside this context, so a direct POST to the
+ * public /api/auth/sign-up/email (a different async context) can never ride on
+ * someone else's claim, even within the claim window.
+ */
+export const inviteSignUpContext = new AsyncLocalStorage<{ email: string }>();
 
 // Two roles: "admin" (full user-management permissions) and "member" (none of
 // them — members use the fleet but can't manage people). Defining them through
@@ -81,6 +92,11 @@ export function buildAuthOptions(
                   const email = newUser.email?.toLowerCase();
                   if (!email) {
                     throw new APIError("BAD_REQUEST", { message: "Email is required." });
+                  }
+                  if (inviteSignUpContext.getStore()?.email !== email) {
+                    throw new APIError("FORBIDDEN", {
+                      message: "Registration is by invitation only.",
+                    });
                   }
                   const now = new Date();
                   const [invite] = await db

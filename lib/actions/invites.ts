@@ -12,9 +12,10 @@ import { z } from "zod";
 
 import { filterExistingBotIds, setMemberBotAccess } from "@/lib/access";
 import { auth } from "@/lib/auth";
+import { inviteSignUpContext } from "@/lib/auth-options";
 import { requireAdmin } from "@/lib/current-user";
 import { db } from "@/lib/db";
-import { invitations } from "@/lib/db/schema";
+import { invitations, user } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/registry";
 
 export type ActionState = { ok: boolean; error?: string };
@@ -142,6 +143,16 @@ export async function acceptInviteAction(
   if (!invite) {
     return { ok: false, error: t("inviteInvalid") };
   }
+  // Authority granted by an admin lapses with that admin: refuse an invite whose
+  // inviter was removed or is no longer an admin ("seed" = the bootstrap admin).
+  if (invite.invitedBy !== "seed") {
+    const [inviter] = await db
+      .select({ role: user.role })
+      .from(user)
+      .where(eq(user.id, invite.invitedBy))
+      .limit(1);
+    if (inviter?.role !== "admin") return { ok: false, error: t("inviteInvalid") };
+  }
 
   let userId: string;
   try {
@@ -154,7 +165,10 @@ export async function acceptInviteAction(
       name: parsed.data.name,
       username: parsed.data.username,
     };
-    const { user: created } = await auth.api.signUpEmail({ body, headers: await headers() });
+    const reqHeaders = await headers();
+    const { user: created } = await inviteSignUpContext.run({ email: invite.email }, () =>
+      auth.api.signUpEmail({ body, headers: reqHeaders }),
+    );
     // Consume this specific invite (single-use, deterministic).
     await db
       .update(invitations)

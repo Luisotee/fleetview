@@ -6,13 +6,13 @@ import { headers } from "next/headers";
 import { z } from "zod";
 
 import { isAPIError } from "better-auth/api";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 
 import { filterExistingBotIds, setMemberBotAccess } from "@/lib/access";
 import { auth } from "@/lib/auth";
 import { getCurrentUser, requireAdmin } from "@/lib/current-user";
 import { db } from "@/lib/db";
-import { user } from "@/lib/db/schema";
+import { invitations, user } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/registry";
 
 export type ActionState = { ok: boolean; error?: string };
@@ -27,6 +27,13 @@ function errMsg(err: unknown, t: ErrorT): string {
     return err.message;
   }
   return t("actionFailed");
+}
+
+/** Delete the not-yet-accepted invitations an admin created (removal or demotion). */
+async function dropPendingInvites(inviterId: string): Promise<void> {
+  await db
+    .delete(invitations)
+    .where(and(eq(invitations.invitedBy, inviterId), isNull(invitations.acceptedAt)));
 }
 
 const roleSchema = z.enum(["admin", "member"]);
@@ -52,6 +59,8 @@ export async function changeMemberRoleAction(userId: string, role: string): Prom
     // later demotion. Cleared BEFORE setRole so a promotion can't leave stale rows.
     const roleChanges = (target.role ?? "member") !== parsedRole.data;
     if (roleChanges) await setMemberBotAccess(userId, [], admin.id);
+    // A demoted admin's pending invites (which can carry the admin role) lapse.
+    if (target.role === "admin" && parsedRole.data !== "admin") await dropPendingInvites(userId);
     await auth.api.setRole({ headers: await headers(), body: { userId, role: parsedRole.data } });
     await writeAudit({
       botId: null,
@@ -109,6 +118,7 @@ export async function removeMemberAction(userId: string): Promise<ActionState> {
   try {
     const admin = await requireAdmin();
     if (userId === admin.id) return { ok: false, error: t("cannotRemoveSelf") };
+    await dropPendingInvites(userId);
     await auth.api.removeUser({ headers: await headers(), body: { userId } });
     await writeAudit({
       botId: null,
@@ -137,7 +147,11 @@ export async function resetMemberPasswordAction(
     if (!newPassword || newPassword.length < 8) {
       return { ok: false, error: t("passwordTooShort") };
     }
-    await auth.api.setUserPassword({ headers: await headers(), body: { userId, newPassword } });
+    const reqHeaders = await headers();
+    await auth.api.setUserPassword({ headers: reqHeaders, body: { userId, newPassword } });
+    // The reset is the recovery step for a possibly compromised account, so also
+    // sign that user out everywhere (changeOwnPasswordAction does the same).
+    await auth.api.revokeUserSessions({ headers: reqHeaders, body: { userId } });
     // Audit the reset, never the password.
     await writeAudit({
       botId: null,
