@@ -4,6 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { AuthCard } from "@/components/auth/auth-card";
 import { LoginForm } from "@/components/auth/login-form";
 import { getCurrentUserOrNull } from "@/lib/current-user";
+import { safeCallbackUrl } from "@/lib/safe-callback";
 
 export const dynamic = "force-dynamic";
 
@@ -16,11 +17,8 @@ export default async function LoginPage({
   if (user) redirect("/");
 
   const { callbackUrl, reason } = await searchParams;
-  // Only allow same-site relative redirects (no protocol-relative "//host").
-  const safeCallback =
-    callbackUrl && callbackUrl.startsWith("/") && !callbackUrl.startsWith("//")
-      ? callbackUrl
-      : "/";
+  // Only allow same-site relative redirects (see lib/safe-callback.ts).
+  const safeCallback = safeCallbackUrl(callbackUrl);
 
   const t = await getTranslations("Login");
   return (

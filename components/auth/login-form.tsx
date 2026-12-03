@@ -8,6 +8,7 @@ import { AuthError, AuthField } from "@/components/auth/auth-card";
 import { Button } from "@/components/button";
 import { Icon } from "@/components/icon";
 import { authClient } from "@/lib/auth-client";
+import { safeCallbackUrl } from "@/lib/safe-callback";
 
 export function LoginForm({
   callbackUrl,
@@ -35,7 +36,7 @@ export function LoginForm({
         setError(err.status === 401 ? t("invalidCredentials") : t("signInFailed"));
         return;
       }
-      router.push(callbackUrl);
+      router.push(safeCallbackUrl(callbackUrl));
       router.refresh();
     });
   }
