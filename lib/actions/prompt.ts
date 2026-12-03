@@ -110,6 +110,7 @@ export async function revertPromptAction(botId: string): Promise<PromptResult> {
  */
 export async function restorePromptVersionAction(botId: string, versionId: string): Promise<PromptResult> {
   const t = await getTranslations("Errors");
+  if (!z.string().uuid().safeParse(versionId).success) return { ok: false, error: t("invalidInput") };
   try {
     const conn = await getBotConnectionOr404(botId);
     const source = await getPromptVersion(botId, versionId);
@@ -255,6 +256,7 @@ export async function resetSectionAction(botId: string, key: string): Promise<Se
  */
 export async function restoreSectionVersionAction(botId: string, versionId: string): Promise<SectionResult> {
   const t = await getTranslations("Errors");
+  if (!z.string().uuid().safeParse(versionId).success) return { ok: false, error: t("invalidInput") };
   try {
     const conn = await getBotConnectionOr404(botId);
     const source = await getPromptVersion(botId, versionId);

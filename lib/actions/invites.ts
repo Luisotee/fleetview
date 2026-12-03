@@ -17,6 +17,7 @@ import { requireAdmin } from "@/lib/current-user";
 import { db } from "@/lib/db";
 import { invitations, user } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/registry";
+import { genericErrorMessage, isInternalDbError } from "@/lib/safe-error";
 
 export type ActionState = { ok: boolean; error?: string };
 /** createInviteAction additionally returns the new token so the UI can build the link. */
@@ -26,12 +27,13 @@ type ErrorT = Awaited<ReturnType<typeof getTranslations<"Errors">>>;
 
 // Map a thrown Error to a localized message. "forbidden"/"unauthenticated" are
 // Error keys from current-user guards; anything else (e.g. a Better Auth API
-// error) is surfaced verbatim.
+// error) is surfaced verbatim, except database driver errors (SQL + parameters).
 function errMsg(err: unknown, t: ErrorT): string {
   if (err instanceof Error) {
     if (err.message === "forbidden" || err.message === "unauthenticated") {
       return t(err.message as Parameters<ErrorT>[0]);
     }
+    if (isInternalDbError(err)) return genericErrorMessage(err, t("actionFailed"));
     return err.message;
   }
   return t("actionFailed");
@@ -183,6 +185,14 @@ export async function acceptInviteAction(
       if (code === "USER_ALREADY_EXISTS" || code === "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL") {
         return { ok: false, error: t("accountExists") };
       }
+    }
+    // Public, unauthenticated action: only Better Auth API errors and the guard keys
+    // may show their message; anything else is logged and replaced by a generic one.
+    const isGuardKey =
+      err instanceof Error && (err.message === "forbidden" || err.message === "unauthenticated");
+    if (!isAPIError(err) && !isGuardKey) {
+      console.error("invite accept: unexpected sign-up error", err);
+      return { ok: false, error: t("actionFailed") };
     }
     return { ok: false, error: errMsg(err, t) };
   }

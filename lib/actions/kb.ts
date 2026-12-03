@@ -150,6 +150,14 @@ async function uploadKbSequentially(
   };
 }
 
+const AUDIT_MAX_FILES = 100;
+const AUDIT_MAX_STRING = 200;
+
+/** Bot-returned strings go into the audit log: cap their length. */
+function capAudit(value: string | null | undefined): string | null {
+  return value == null ? null : value.slice(0, AUDIT_MAX_STRING);
+}
+
 /** Map a transport/HTTP failure onto what the client should do about it. */
 function dispositionOf(failure: BotApiFailure): KbBatchDisposition {
   if (failure.kind === "unreachable") return failure.timedOut ? "unknown" : "retry";
@@ -177,6 +185,12 @@ export async function uploadKbBatchAction(
 
   if (!botId?.trim()) return reject(t("missingBotId"));
 
+  // Authorize first, so an unauthorized caller causes no parsing or validation work. Resolved
+  // outside the try rather than via getBotConnectionOr404: that helper throws a plain Error,
+  // which toFailure would mislabel as a transport fault and mark retryable.
+  const conn = await getAuthorizedConnection(botId);
+  if (!conn) return reject(t("botNotFound"));
+
   const files = formData.getAll("files").filter((v): v is File => v instanceof File);
   const keys = formData.getAll("keys").map(String);
 
@@ -195,11 +209,6 @@ export async function uploadKbBatchAction(
       return reject(tk("fileTooLarge", { max: KB_MAX_FILE_SIZE_BYTES / (1024 * 1024) }));
     }
   }
-
-  // Resolved before the try rather than via getBotConnectionOr404: that helper throws a plain
-  // Error, which toFailure would mislabel as a transport fault and mark retryable.
-  const conn = await getAuthorizedConnection(botId);
-  if (!conn) return reject(t("botNotFound"));
 
   let res: KbBatchUploadResponse;
   try {
@@ -243,11 +252,11 @@ export async function uploadKbBatchAction(
         total: res.total_files,
         accepted: res.accepted,
         rejected: res.rejected,
-        files: res.results.map((r) => ({
-          filename: r.filename,
+        files: res.results.slice(0, AUDIT_MAX_FILES).map((r) => ({
+          filename: capAudit(r.filename),
           status: r.status,
-          document_id: r.document_id ?? null,
-          error: r.error ?? null,
+          document_id: capAudit(r.document_id),
+          error: capAudit(r.error),
         })),
       },
     });

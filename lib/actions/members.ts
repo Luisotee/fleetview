@@ -14,6 +14,7 @@ import { getCurrentUser, requireAdmin } from "@/lib/current-user";
 import { db } from "@/lib/db";
 import { invitations, user } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/registry";
+import { genericErrorMessage, isInternalDbError } from "@/lib/safe-error";
 
 export type ActionState = { ok: boolean; error?: string };
 
@@ -24,6 +25,7 @@ function errMsg(err: unknown, t: ErrorT): string {
     if (err.message === "forbidden" || err.message === "unauthenticated") {
       return t(err.message as Parameters<ErrorT>[0]);
     }
+    if (isInternalDbError(err)) return genericErrorMessage(err, t("actionFailed"));
     return err.message;
   }
   return t("actionFailed");

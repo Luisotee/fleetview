@@ -2,6 +2,8 @@ import "server-only";
 
 import { z } from "zod";
 
+import { genericErrorMessage, isInternalDbError } from "@/lib/safe-error";
+
 /**
  * Server-only HTTP client for a bot's admin API. The X-API-Key NEVER leaves the
  * server: this module is only importable from Server Components / Server Actions /
@@ -61,9 +63,66 @@ function joinUrl(baseUrl: string, path: string): string {
   return `${baseUrl.replace(/\/+$/, "")}${path}`;
 }
 
+// A bot is a lower-trust principal: once its headers have arrived, the abort timer in
+// botFetch is gone, so reading the body needs its own deadline and size cap. Without
+// them a bot that stalls (undici's own bodyTimeout is 5 min) or streams without end
+// holds the render open and makes this process buffer an unbounded body.
+const BODY_TIMEOUT_MS = 30_000;
+const BODY_MAX_BYTES = 16 * 1024 * 1024;
+
+/** Read a response body as text with a deadline and a size cap. */
+export async function readBoundedText(
+  res: Response,
+  path: string,
+  { timeoutMs = BODY_TIMEOUT_MS, maxBytes = BODY_MAX_BYTES } = {},
+): Promise<string> {
+  const tooLarge = () => new BotContractError(`${path}: response too large`, []);
+  const declared = Number(res.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    await res.body?.cancel().catch(() => {});
+    throw tooLarge();
+  }
+  if (!res.body) return "";
+
+  const reader = res.body.getReader();
+  let timedOut = false;
+  // cancel() makes the pending read() resolve with done: true, so the flag is how
+  // the loop below tells a deadline from a normal end of body.
+  const timer = setTimeout(() => {
+    timedOut = true;
+    reader.cancel().catch(() => {});
+  }, timeoutMs);
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw tooLarge();
+      }
+      chunks.push(value);
+    }
+  } catch (err) {
+    if (err instanceof BotContractError) throw err;
+    throw new BotUnreachableError(
+      timedOut ? `Reading ${path} timed out after ${timeoutMs}ms` : `Reading ${path} failed`,
+      timedOut,
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+  if (timedOut) {
+    throw new BotUnreachableError(`Reading ${path} timed out after ${timeoutMs}ms`, true);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
 export async function extractDetail(res: Response): Promise<string> {
   try {
-    const body = await res.json();
+    const body = JSON.parse(await readBoundedText(res, "error body", { maxBytes: 1024 * 1024 }));
     if (body && typeof body === "object" && "detail" in body) {
       const detail = (body as { detail: unknown }).detail;
       return typeof detail === "string" ? detail : JSON.stringify(detail);
@@ -151,9 +210,10 @@ export async function botFetchJson<T>(
   if (!res.ok) {
     throw new BotApiError(res.status, await extractDetail(res));
   }
+  const text = await readBoundedText(res, path);
   let json: unknown;
   try {
-    json = await res.json();
+    json = JSON.parse(text);
   } catch {
     throw new BotContractError(`${path}: response was not valid JSON`, []);
   }
@@ -182,6 +242,9 @@ export function toFailure(err: unknown): BotApiFailure {
   }
   if (err instanceof BotContractError) {
     return { kind: "contract", message: err.message };
+  }
+  if (isInternalDbError(err)) {
+    return { kind: "unreachable", message: genericErrorMessage(err, "Unexpected error") };
   }
   return { kind: "unreachable", message: err instanceof Error ? err.message : "Unknown error" };
 }

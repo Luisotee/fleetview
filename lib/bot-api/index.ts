@@ -2,7 +2,14 @@ import "server-only";
 
 import { cache } from "react";
 
-import { BotApiError, type BotConnection, botFetch, botFetchJson, extractDetail } from "./client";
+import {
+  BotApiError,
+  type BotConnection,
+  botFetch,
+  botFetchJson,
+  extractDetail,
+  readBoundedText,
+} from "./client";
 import {
   BroadcastPlatformsResponseSchema,
   BroadcastPreviewResponseSchema,
@@ -95,6 +102,16 @@ function depState(value: string | boolean | undefined): DepState {
 }
 
 /** True once we've found a body that actually carries dependency checks. */
+/**
+ * One URL path segment built from an id or key. encodeURIComponent leaves "." and
+ * ".." as they are, and WHATWG URL then collapses them, which would retarget the
+ * request to a sibling path on the bot: refuse them (and the empty string).
+ */
+function pathSeg(value: string): string {
+  if (value === "" || value === "." || value === "..") throw new Error("Invalid identifier");
+  return encodeURIComponent(value);
+}
+
 function hasChecks(raw: HealthRaw): boolean {
   const c = raw.checks;
   return !!c && (c.postgres !== undefined || c.database !== undefined || c.redis !== undefined);
@@ -105,7 +122,7 @@ async function readHealth(conn: BotConnection, path: string): Promise<HealthRaw>
   const res = await botFetch(conn, path, {}, { authExempt: true, timeoutMs: 8_000 });
   if (res.status === 404) return {};
   try {
-    return HealthRawSchema.parse(await res.json());
+    return HealthRawSchema.parse(JSON.parse(await readBoundedText(res, path)));
   } catch {
     // A 503 still carries the checks body; a body that isn't health-shaped just
     // yields "no checks" and lets the caller fall back / report degraded.
@@ -225,7 +242,7 @@ export function putPromptSection(
   key: string,
   body: { content: string; base_hash: string },
 ): Promise<PromptSections> {
-  return botFetchJson(conn, `/admin/prompt/sections/${encodeURIComponent(key)}`, PromptSectionsSchema, {
+  return botFetchJson(conn, `/admin/prompt/sections/${pathSeg(key)}`, PromptSectionsSchema, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -233,7 +250,7 @@ export function putPromptSection(
 }
 
 export function deletePromptSection(conn: BotConnection, key: string): Promise<PromptSections> {
-  return botFetchJson(conn, `/admin/prompt/sections/${encodeURIComponent(key)}`, PromptSectionsSchema, {
+  return botFetchJson(conn, `/admin/prompt/sections/${pathSeg(key)}`, PromptSectionsSchema, {
     method: "DELETE",
   });
 }
@@ -262,7 +279,7 @@ export function patchSettings(
 export function deleteSetting(conn: BotConnection, key: string): Promise<SettingsResponse> {
   return botFetchJson(
     conn,
-    `/admin/settings/${encodeURIComponent(key)}`,
+    `/admin/settings/${pathSeg(key)}`,
     SettingsResponseSchema,
     { method: "DELETE" },
   );
@@ -285,7 +302,7 @@ export function getMessages(
 ): Promise<MessagesResponse> {
   return botFetchJson(
     conn,
-    `/admin/users/${encodeURIComponent(jid)}/messages`,
+    `/admin/users/${pathSeg(jid)}/messages`,
     MessagesResponseSchema,
     {},
     { query: { limit: params.limit, offset: params.offset } },
@@ -381,7 +398,7 @@ export function uploadKbBatch(
 export function deleteKb(conn: BotConnection, documentId: string): Promise<KbDeleteResponse> {
   return botFetchJson(
     conn,
-    `/knowledge-base/documents/${encodeURIComponent(documentId)}`,
+    `/knowledge-base/documents/${pathSeg(documentId)}`,
     KbDeleteResponseSchema,
     { method: "DELETE" },
   );
@@ -450,7 +467,7 @@ export function listBroadcasts(
 }
 
 export function getBroadcast(conn: BotConnection, id: string): Promise<Broadcast> {
-  return botFetchJson(conn, `/admin/broadcasts/${encodeURIComponent(id)}`, BroadcastSchema);
+  return botFetchJson(conn, `/admin/broadcasts/${pathSeg(id)}`, BroadcastSchema);
 }
 
 export function getBroadcastRecipients(
@@ -460,7 +477,7 @@ export function getBroadcastRecipients(
 ): Promise<BroadcastRecipientsResponse> {
   return botFetchJson(
     conn,
-    `/admin/broadcasts/${encodeURIComponent(id)}/recipients`,
+    `/admin/broadcasts/${pathSeg(id)}/recipients`,
     BroadcastRecipientsResponseSchema,
     {},
     { query: { status: params.status, limit: params.limit, offset: params.offset } },
@@ -475,7 +492,7 @@ export function controlBroadcast(
   id: string,
   action: BroadcastControl,
 ): Promise<Broadcast> {
-  return botFetchJson(conn, `/admin/broadcasts/${encodeURIComponent(id)}/${action}`, BroadcastSchema, {
+  return botFetchJson(conn, `/admin/broadcasts/${pathSeg(id)}/${action}`, BroadcastSchema, {
     method: "POST",
   });
 }
@@ -494,7 +511,7 @@ export function listBugReports(
 }
 
 export function getBugReport(conn: BotConnection, id: string): Promise<BugReportDetail> {
-  return botFetchJson(conn, `/admin/bug-reports/${encodeURIComponent(id)}`, BugReportDetailSchema);
+  return botFetchJson(conn, `/admin/bug-reports/${pathSeg(id)}`, BugReportDetailSchema);
 }
 
 /**
@@ -506,7 +523,7 @@ export function updateBugReport(
   id: string,
   body: { status: BugReportStatus; resolution_note?: string | null },
 ): Promise<BugReportDetail> {
-  return botFetchJson(conn, `/admin/bug-reports/${encodeURIComponent(id)}`, BugReportDetailSchema, {
+  return botFetchJson(conn, `/admin/bug-reports/${pathSeg(id)}`, BugReportDetailSchema, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -515,7 +532,7 @@ export function updateBugReport(
 
 /** 204 with no body, so there is nothing to validate. */
 export async function deleteBugReport(conn: BotConnection, id: string): Promise<void> {
-  const res = await botFetch(conn, `/admin/bug-reports/${encodeURIComponent(id)}`, { method: "DELETE" });
+  const res = await botFetch(conn, `/admin/bug-reports/${pathSeg(id)}`, { method: "DELETE" });
   if (!res.ok) throw new BotApiError(res.status, await extractDetail(res));
 }
 
@@ -542,7 +559,7 @@ const jsonInit = (method: string, body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
-const sendPath = (id: string) => `/admin/scheduled-sends/${encodeURIComponent(id)}`;
+const sendPath = (id: string) => `/admin/scheduled-sends/${pathSeg(id)}`;
 
 export function listScheduledSends(
   conn: BotConnection,
@@ -627,7 +644,7 @@ export function listScheduledSendRuns(
 export function getScheduledSendRun(conn: BotConnection, runId: string): Promise<ScheduledSendRunDetail> {
   return botFetchJson(
     conn,
-    `/admin/scheduled-sends/runs/${encodeURIComponent(runId)}`,
+    `/admin/scheduled-sends/runs/${pathSeg(runId)}`,
     ScheduledSendRunDetailSchema,
   );
 }
