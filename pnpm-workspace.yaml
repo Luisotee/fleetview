@@ -1,7 +1,7 @@
 overrides:
   kysely: ^0.28.5
-  browserslist: ">=4.28.7"
-  source-map-js: ">=1.2.2"
+  browserslist: ^4.28.7
+  source-map-js: ^1.2.2
 
 # Dependency build scripts stay unapproved (the repo never ran them), but pnpm 11
 # treats an unapproved build script as a hard error. Make it a warning so a
