@@ -1,0 +1,96 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# PR checks are lint, typecheck, rule-size, build and a secret scan. Unit tests
+# are deliberately not run here (deprecated; see AGENTS.md).
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Lint, typecheck, rule size and build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # pnpm 10 is pinned on purpose: the repo's `pnpm.overrides` still lives in
+      # package.json, which pnpm 11 stopped reading, and pnpm 11 also fails a
+      # frozen install until every build script is approved.
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10.34.9
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm exec tsc --noEmit
+
+      - name: Check agent rule sizes
+        run: pnpm run check:rules
+
+      # `next build` needs the server config at import time, so it runs with
+      # throwaway values. These are not secrets and never leave this job.
+      - name: Build
+        run: pnpm build
+        env:
+          DATABASE_URL: postgres://user:pass@ep-dummy.us-east-1.aws.neon.tech/db?sslmode=require
+          BETTER_AUTH_SECRET: ci-only-placeholder-secret-000000000000
+          BETTER_AUTH_URL: http://localhost:3000
+          FLEETVIEW_MASTER_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+
+  security:
+    name: Secret scan and dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # Full history so gitleaks can scan every commit, not just the tip.
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10.34.9
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Scan for leaked secrets
+        run: |
+          curl -sSfL \
+            "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz" \
+            | tar -xz -C /tmp gitleaks
+          /tmp/gitleaks git --redact --no-banner --log-opts="--all" .
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Known high/critical advisories already exist on main (e.g. next 16.2.6),
+      # so this reports without blocking the PR. Fix them in a dedicated bump.
+      - name: Audit production dependencies
+        run: pnpm audit --audit-level high --prod
+        continue-on-error: true
