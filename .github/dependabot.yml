@@ -16,11 +16,15 @@ updates:
         versions:
           - ">= 0.29.0"
     groups:
-      # React and its renderer must move together, majors included.
+      # React, its renderer and their type packages must move together, majors
+      # included: a react major alone would keep @types/react on the old major
+      # and fail the typecheck.
       react:
         patterns:
           - "react"
           - "react-dom"
+          - "@types/react"
+          - "@types/react-dom"
       # Next.js and its ESLint config are version-locked to each other.
       next:
         patterns:
