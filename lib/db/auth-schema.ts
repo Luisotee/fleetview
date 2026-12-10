@@ -1,5 +1,5 @@
 /**
- * Better Auth tables — hand-written to mirror better-auth@1.6.13's own schema
+ * Better Auth tables — hand-written to mirror better-auth@1.7.30's own schema
  * (core `getAuthTables` + the `username` and `admin` plugin field additions).
  *
  * This file is intentionally NOT `server-only`: the drizzle adapter, the

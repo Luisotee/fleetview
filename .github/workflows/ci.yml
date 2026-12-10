@@ -93,8 +93,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Known high/critical advisories already exist on main (e.g. next 16.2.6),
-      # so this reports without blocking the PR. Fix them in a dedicated bump.
+      # Blocks the PR on any high or critical advisory in the dependency tree we
+      # actually ship (shadcn is a dev-only CLI, so it is not audited here).
       - name: Audit production dependencies
         run: pnpm audit --audit-level high --prod
-        continue-on-error: true
