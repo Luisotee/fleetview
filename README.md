@@ -98,3 +98,7 @@ lib/
 Set `DATABASE_URL` and `FLEETVIEW_MASTER_KEY` as Vercel project env vars (server-side, not
 `NEXT_PUBLIC`). Run `pnpm db:migrate` against the production DB. Note: Vercel Hobby is free
 for personal/non-commercial use only — if these bots serve clients, use Pro or another host.
+
+## License
+
+[MIT](LICENSE)
