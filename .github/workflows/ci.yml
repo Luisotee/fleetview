@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 # PR checks are lint, typecheck, rule-size, build and a secret scan. Unit tests
 # are deliberately not run here (deprecated; see AGENTS.md).
