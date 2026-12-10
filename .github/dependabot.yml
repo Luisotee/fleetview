@@ -8,9 +8,9 @@ updates:
     cooldown:
       default-days: 5
       semver-major-days: 30
-    # package.json pins pnpm.overrides.kysely to ^0.28.5 because better-auth's
-    # bundled kysely adapter breaks on 0.29 (see AGENTS.md). Keep Dependabot
-    # from opening a 0.29+ bump that the override would fight.
+    # The pnpm `kysely` override stays on ^0.28.5 because better-auth's bundled
+    # kysely adapter breaks on 0.29 (see AGENTS.md). Keep Dependabot from
+    # opening a 0.29+ bump that the override would fight.
     ignore:
       - dependency-name: "kysely"
         versions:
@@ -26,9 +26,9 @@ updates:
         patterns:
           - "next"
           - "eslint-config-next"
-      # Everything else: minor and patch batched into one PR. Majors match no
-      # group and stay individual PRs (a dependency joins only the first group
-      # it matches, so the pairs above win for their packages).
+      # Everything else: minor and patch batched into one PR. Other majors match
+      # no group and stay individual PRs (a dependency joins only the first
+      # group it matches, so the pairs above also cover their majors).
       minor-and-patch:
         patterns:
           - "*"
