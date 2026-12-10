@@ -65,6 +65,12 @@ pnpm db:seed-admin       # bootstrap the first admin from SEED_ADMIN_* env (othe
 `tsc --noEmit`, `pnpm lint`, and `pnpm build`. Drizzle config (`drizzle.config.ts`) loads
 `.env.local` via dotenv.
 
+CI lives in `.github/workflows/`: `ci.yml` runs on every PR and on push to `main`
+(`pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm run check:rules`, `pnpm build` with
+throwaway env, a gitleaks scan and a non-blocking `pnpm audit`), and `codeql.yml`
+runs CodeQL for JavaScript/TypeScript. Dependabot (`.github/dependabot.yml`) groups
+weekly minor/patch bumps. Unit tests are not part of CI.
+
 Required env (server-side only, never `NEXT_PUBLIC_*`): `DATABASE_URL` (Neon),
 `FLEETVIEW_MASTER_KEY` (base64 32-byte AES key), `BETTER_AUTH_SECRET`, and
 `BETTER_AUTH_URL`. Only `pnpm db:seed-admin` reads `SEED_ADMIN_*`. Bots are
