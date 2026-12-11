@@ -29,12 +29,17 @@ jobs:
       - name: Pick the refresh branch
         run: |
           branch="chore/dependency-refresh"
-          # Reuse the branch while its PR is still open, else start fresh.
+          git fetch origin main 2>/dev/null || true
+          git fetch origin "$branch" 2>/dev/null || true
+          # Reuse the branch while its PR is still open, rebased onto main so
+          # the gates run against the current base; else start fresh from main.
+          # A stale remote branch from a closed/unmerged PR is reset, so the
+          # final push needs --force-with-lease.
           if [ "$(gh pr view "$branch" --json state --jq .state 2>/dev/null)" = "OPEN" ]; then
-            git fetch origin "$branch"
             git checkout "$branch"
+            git rebase origin/main
           else
-            git checkout -B "$branch"
+            git checkout -B "$branch" origin/main
           fi
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -92,7 +97,7 @@ jobs:
             exit 0
           fi
           git commit -m "chore: monthly dependency refresh"
-          git push -u origin "$branch"
+          git push --force-with-lease -u origin "$branch"
           if [ "$(gh pr view "$branch" --json state --jq .state 2>/dev/null)" != "OPEN" ]; then
             gh pr create --base main --head "$branch" \
               --title "chore: monthly dependency refresh" \
