@@ -1,0 +1,107 @@
+name: Monthly dependency refresh
+
+# Minor/patch refresh on top of Dependabot's weekly group PRs: `pnpm update -r`
+# only moves within the ranges in package.json, so majors still arrive as
+# individual Dependabot PRs. The gates run inside this job because a PR opened
+# with GITHUB_TOKEN triggers no other workflows.
+on:
+  schedule:
+    # 06:00 UTC on the 1st of every month.
+    - cron: "0 6 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: dependency-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: Update, gate and open a PR
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Pick the refresh branch
+        run: |
+          branch="chore/dependency-refresh"
+          git fetch origin main 2>/dev/null || true
+          git fetch origin "$branch" 2>/dev/null || true
+          # Reuse the branch while its PR is still open, rebased onto main so
+          # the gates run against the current base; else start fresh from main.
+          # A stale remote branch from a closed/unmerged PR is reset, so the
+          # final push needs --force-with-lease.
+          if [ "$(gh pr view "$branch" --json state --jq .state 2>/dev/null)" = "OPEN" ]; then
+            git checkout "$branch"
+            git rebase origin/main
+          else
+            git checkout -B "$branch" origin/main
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Matches the pnpm version bundled by pnpm/action-setup@v6, so the action
+      # does not self-update (downgrading its bundled v11 to a v10 target leaves
+      # pnpm reading an incompatible config and `--frozen-lockfile` fails).
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          version: 11.28.10
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Update within ranges
+        run: pnpm update -r
+
+      # Same gates as ci.yml's checks job (there is no formatter; lint is the
+      # style gate). They run here, not on the opened PR, because that PR
+      # triggers no workflows.
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm exec tsc --noEmit
+
+      - name: Check agent rule sizes
+        run: pnpm run check:rules
+
+      # `next build` needs the server config at import time, so it runs with
+      # throwaway values. These are not secrets and never leave this job.
+      - name: Build
+        run: pnpm build
+        env:
+          DATABASE_URL: postgres://user:pass@ep-dummy.us-east-1.aws.neon.tech/db?sslmode=require
+          BETTER_AUTH_SECRET: ci-only-placeholder-secret-000000000000
+          BETTER_AUTH_URL: http://localhost:3000
+          FLEETVIEW_MASTER_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+
+      - name: Open a refresh PR
+        run: |
+          branch="chore/dependency-refresh"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json pnpm-lock.yaml
+          if git diff --cached --quiet; then
+            echo "Dependencies already up to date; nothing to do."
+            exit 0
+          fi
+          git commit -m "chore: monthly dependency refresh"
+          git push --force-with-lease -u origin "$branch"
+          if [ "$(gh pr view "$branch" --json state --jq .state 2>/dev/null)" != "OPEN" ]; then
+            gh pr create --base main --head "$branch" \
+              --title "chore: monthly dependency refresh" \
+              --body "Monthly \`pnpm update -r\` refresh (minor/patch within the package.json ranges; majors still come via Dependabot). The lint, typecheck, rule-size and build gates ran in the refresh job itself, since a PR opened with GITHUB_TOKEN triggers no other workflows."
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
