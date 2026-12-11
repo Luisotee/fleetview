@@ -69,7 +69,10 @@ CI lives in `.github/workflows/`: `ci.yml` runs on every PR and on push to `main
 (`pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm run check:rules`, `pnpm build` with
 throwaway env, a gitleaks scan and a non-blocking `pnpm audit`), and `codeql.yml`
 runs CodeQL for JavaScript/TypeScript. Dependabot (`.github/dependabot.yml`) groups
-weekly minor/patch bumps. Unit tests are not part of CI.
+weekly minor/patch bumps. `dependency-refresh.yml` runs monthly (plus
+`workflow_dispatch`): `pnpm update -r`, then the same lint/typecheck/rule-size/build
+gates in-job (a GITHUB_TOKEN PR triggers no other workflows), opening one
+`chore/dependency-refresh` PR; majors still come via Dependabot. Unit tests are not part of CI.
 
 Required env (server-side only, never `NEXT_PUBLIC_*`): `DATABASE_URL` (Neon),
 `FLEETVIEW_MASTER_KEY` (base64 32-byte AES key), `BETTER_AUTH_SECRET`, and
