@@ -6,7 +6,7 @@ import { headers } from "next/headers";
 import { z } from "zod";
 
 import { isAPIError } from "better-auth/api";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 
 import { filterExistingBotIds, setMemberBotAccess } from "@/lib/access";
 import { auth } from "@/lib/auth";
@@ -38,6 +38,27 @@ async function dropPendingInvites(inviterId: string): Promise<void> {
     .where(and(eq(invitations.invitedBy, inviterId), isNull(invitations.acceptedAt)));
 }
 
+/**
+ * Atomic last-admin-guarded demote/remove. The CTE locks every admin row
+ * (FOR UPDATE) inside the same statement, so a concurrent demote/remove of
+ * another admin waits, then re-evaluates the count against the committed
+ * state — two admins demoting each other cannot both pass. Returns false
+ * when the guard refused (only one admin remained).
+ */
+async function demoteAdminGuarded(userId: string, role: string): Promise<boolean> {
+  const res = await db.execute(
+    sql`WITH a AS (SELECT id FROM "user" WHERE "role" = 'admin' FOR UPDATE) UPDATE "user" SET "role" = ${role}, "updated_at" = now() WHERE "id" = ${userId} AND "role" = 'admin' AND (SELECT COUNT(*) FROM a) > 1 RETURNING "id"`,
+  );
+  return res.rows.length > 0;
+}
+
+async function removeAdminGuarded(userId: string): Promise<boolean> {
+  const res = await db.execute(
+    sql`WITH a AS (SELECT id FROM "user" WHERE "role" = 'admin' FOR UPDATE) DELETE FROM "user" WHERE "id" = ${userId} AND "role" = 'admin' AND (SELECT COUNT(*) FROM a) > 1 RETURNING "id"`,
+  );
+  return res.rows.length > 0;
+}
+
 const roleSchema = z.enum(["admin", "member"]);
 
 /** Admin-only: change a member's role. Guards against self-demotion lockout. */
@@ -56,14 +77,23 @@ export async function changeMemberRoleAction(userId: string, role: string): Prom
       .where(eq(user.id, userId))
       .limit(1);
     if (!target) return { ok: false, error: t("invalidInput") };
-    // A role change starts the user from no bot grants: admins can't see or edit
-    // grants (they reach every bot), so leftovers would silently come back on a
-    // later demotion. Cleared BEFORE setRole so a promotion can't leave stale rows.
     const roleChanges = (target.role ?? "member") !== parsedRole.data;
-    if (roleChanges) await setMemberBotAccess(userId, [], admin.id);
-    // A demoted admin's pending invites (which can carry the admin role) lapse.
-    if (target.role === "admin" && parsedRole.data !== "admin") await dropPendingInvites(userId);
-    await auth.api.setRole({ headers: await headers(), body: { userId, role: parsedRole.data } });
+    const demotingAdmin = target.role === "admin" && parsedRole.data !== "admin";
+    if (demotingAdmin) {
+      // Guarded write FIRST: its cleanup (grants, pending invites) runs only
+      // when the demotion actually landed, never on a refused guard.
+      if (!(await demoteAdminGuarded(userId, parsedRole.data))) {
+        return { ok: false, error: t("lastAdminProtected") };
+      }
+      await setMemberBotAccess(userId, [], admin.id);
+      await dropPendingInvites(userId);
+    } else {
+      // A role change starts the user from no bot grants: admins can't see or edit
+      // grants (they reach every bot), so leftovers would silently come back on a
+      // later demotion. Cleared BEFORE setRole so a promotion can't leave stale rows.
+      if (roleChanges) await setMemberBotAccess(userId, [], admin.id);
+      await auth.api.setRole({ headers: await headers(), body: { userId, role: parsedRole.data } });
+    }
     await writeAudit({
       botId: null,
       actor: admin.email,
@@ -120,8 +150,29 @@ export async function removeMemberAction(userId: string): Promise<ActionState> {
   try {
     const admin = await requireAdmin();
     if (userId === admin.id) return { ok: false, error: t("cannotRemoveSelf") };
+    const [target] = await db
+      .select({ email: user.email, role: user.role })
+      .from(user)
+      .where(eq(user.id, userId))
+      .limit(1);
+    // Guarded delete FIRST (admins): invite cleanup runs only once the removal
+    // actually landed, never on a refused guard. Sessions/accounts cascade
+    // from the user row, as auth.api.removeUser relies on the same cascade.
+    if (target?.role === "admin") {
+      if (!(await removeAdminGuarded(userId))) {
+        return { ok: false, error: t("lastAdminProtected") };
+      }
+    } else {
+      await auth.api.removeUser({ headers: await headers(), body: { userId } });
+    }
     await dropPendingInvites(userId);
-    await auth.api.removeUser({ headers: await headers(), body: { userId } });
+    // Also drop pending invites addressed to the removed person, so a stale
+    // pre-removal invite cannot revive the account.
+    if (target?.email) {
+      await db
+        .delete(invitations)
+        .where(and(eq(invitations.email, target.email.toLowerCase()), isNull(invitations.acceptedAt)));
+    }
     await writeAudit({
       botId: null,
       actor: admin.email,
@@ -150,9 +201,10 @@ export async function resetMemberPasswordAction(
       return { ok: false, error: t("passwordTooShort") };
     }
     const reqHeaders = await headers();
+    // Revoke first (so existing sessions cannot keep a pre-reset session alive
+    // during the window), set the password, then revoke again.
+    await auth.api.revokeUserSessions({ headers: reqHeaders, body: { userId } });
     await auth.api.setUserPassword({ headers: reqHeaders, body: { userId, newPassword } });
-    // The reset is the recovery step for a possibly compromised account, so also
-    // sign that user out everywhere (changeOwnPasswordAction does the same).
     await auth.api.revokeUserSessions({ headers: reqHeaders, body: { userId } });
     // Audit the reset, never the password.
     await writeAudit({

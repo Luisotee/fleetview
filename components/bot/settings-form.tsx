@@ -122,7 +122,7 @@ function SettingControl({
     return (
       <span className="inline-flex items-center gap-2 font-mono text-[12px] text-[var(--fg-2)]">
         <Icon name="shield" size={12} className="text-[var(--fg-3)]" />
-        {String(value ?? "********")}
+        {"********"}
       </span>
     );
   }
@@ -140,7 +140,10 @@ function SettingControl({
       <select
         className="input min-w-[200px] max-w-full cursor-pointer pr-8 font-mono"
         value={String(value ?? "")}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => {
+          const v = e.target.value;
+          onChange(item.type === "int" ? parseInt(v, 10) : item.type === "float" ? Number(v) : v);
+        }}
       >
         {item.choices.map((o) => (
           <option key={o} value={o}>
