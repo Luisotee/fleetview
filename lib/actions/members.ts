@@ -92,14 +92,14 @@ export async function changeMemberRoleAction(userId: string, role: string): Prom
         // The demotion is committed. Its cleanup must not turn the action into a
         // false error (the role did change), so log and audit it, then carry on
         // to the main audit row.
-        console.error(`member role change: cleanup failed for user ${userId}`, cleanupErr);
+        console.error("member role change: cleanup failed for user", userId, cleanupErr);
         await writeAudit({
           botId: null,
           actor: admin.email,
           action: "member.role-change-cleanup-failed",
           meta: { userId, role: parsedRole.data },
         }).catch((auditErr) =>
-          console.error(`member role change: cleanup audit failed for user ${userId}`, auditErr),
+          console.error("member role change: cleanup audit failed for user", userId, auditErr),
         );
       }
     } else {
@@ -191,14 +191,14 @@ export async function removeMemberAction(userId: string): Promise<ActionState> {
       }
     } catch (cleanupErr) {
       // The removal is committed; cleanup must not turn it into a false error.
-      console.error(`member remove: cleanup failed for user ${userId}`, cleanupErr);
+      console.error("member remove: cleanup failed for user", userId, cleanupErr);
       await writeAudit({
         botId: null,
         actor: admin.email,
         action: "member.remove-cleanup-failed",
         meta: { userId },
       }).catch((auditErr) =>
-        console.error(`member remove: cleanup audit failed for user ${userId}`, auditErr),
+        console.error("member remove: cleanup audit failed for user", userId, auditErr),
       );
     }    await writeAudit({
       botId: null,
