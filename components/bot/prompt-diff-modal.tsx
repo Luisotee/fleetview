@@ -34,8 +34,10 @@ export function PromptDiffModal({
   const f = useFormatter();
   const now = useNow();
 
+  const tooLarge = (version?.content.length ?? 0) > 100_000 || currentContent.length > 100_000;
   const { rows, added, removed } = useMemo(
-    () => sideBySide(version?.content ?? "", currentContent),
+    () => (tooLarge ? { rows: [], added: 0, removed: 0 } : sideBySide(version?.content ?? "", currentContent)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [version, currentContent],
   );
   const identical = added === 0 && removed === 0;
@@ -92,7 +94,11 @@ export function PromptDiffModal({
         </div>
       </div>
 
-      <SideBySideDiff rows={rows} />
+      {tooLarge ? (
+        <p className="text-[12.5px] text-[var(--fg-2)]">{t("diffTooLarge")}</p>
+      ) : (
+        <SideBySideDiff rows={rows} />
+      )}
     </Modal>
   );
 }

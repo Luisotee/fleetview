@@ -261,27 +261,46 @@ export function getProcesses(conn: BotConnection): Promise<Processes> {
 }
 
 // ── Settings ─────────────────────────────────────────────────────────────────
-export function getSettings(conn: BotConnection): Promise<SettingsResponse> {
-  return botFetchJson(conn, "/admin/settings", SettingsResponseSchema);
+const MASK = "********";
+
+/** Never trust a bot to mask its secrets: blank every secret value server-side. */
+function maskSettings(res: SettingsResponse): SettingsResponse {
+  return {
+    settings: res.settings.map((s) =>
+      s.secret
+        ? {
+            ...s,
+            value: MASK,
+            default: MASK,
+            processes: s.processes?.map((p) => ({ ...p, value: MASK })),
+          }
+        : s,
+    ),
+  };
 }
 
-export function patchSettings(
+export async function getSettings(conn: BotConnection): Promise<SettingsResponse> {
+  return maskSettings(await botFetchJson(conn, "/admin/settings", SettingsResponseSchema));
+}
+
+export async function patchSettings(
   conn: BotConnection,
   overrides: Record<string, SettingValue>,
 ): Promise<SettingsResponse> {
-  return botFetchJson(conn, "/admin/settings", SettingsResponseSchema, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ overrides }),
-  });
+  return maskSettings(
+    await botFetchJson(conn, "/admin/settings", SettingsResponseSchema, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ overrides }),
+    }),
+  );
 }
 
-export function deleteSetting(conn: BotConnection, key: string): Promise<SettingsResponse> {
-  return botFetchJson(
-    conn,
-    `/admin/settings/${pathSeg(key)}`,
-    SettingsResponseSchema,
-    { method: "DELETE" },
+export async function deleteSetting(conn: BotConnection, key: string): Promise<SettingsResponse> {
+  return maskSettings(
+    await botFetchJson(conn, `/admin/settings/${pathSeg(key)}`, SettingsResponseSchema, {
+      method: "DELETE",
+    }),
   );
 }
 

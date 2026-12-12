@@ -50,6 +50,13 @@
       "when": 1795154660669,
       "tag": "0006_thankful_hannibal_king",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797097264964,
+      "tag": "0007_vengeful_zaran",
+      "breakpoints": true
     }
   ]
 }

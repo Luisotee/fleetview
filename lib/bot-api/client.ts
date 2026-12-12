@@ -184,9 +184,18 @@ export async function botFetch(
       headers: finalHeaders,
       signal: controller.signal,
       cache: "no-store",
+      // Never follow a bot-supplied redirect off-bot (it would carry the API key).
+      // All paths below are the canonical bot routes, so a 3xx means the registered
+      // base URL is not the bot's final URL.
+      redirect: "manual",
     });
+    if (res.status >= 300 && res.status < 400) {
+      await res.body?.cancel().catch(() => {});
+      throw new BotApiError(res.status, "bot answered with a redirect; register its final URL");
+    }
     return res;
   } catch (err) {
+    if (err instanceof BotApiError) throw err;
     if (err instanceof Error && err.name === "AbortError") {
       throw new BotUnreachableError(`Request to ${path} timed out after ${timeoutMs}ms`, true);
     }

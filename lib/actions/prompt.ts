@@ -44,11 +44,10 @@ export type PromptResult =
     }
   | { ok: false; error: string };
 
-export async function savePromptAction(botId: string, content: string, note?: string): Promise<PromptResult> {
-  if (!content.trim()) {
-    const t = await getTranslations("Errors");
-    return { ok: false, error: t("promptEmpty") };
-  }
+async function savePromptActionInner(botId: string, content: string, note?: string): Promise<PromptResult> {
+  const t0 = await getTranslations("Errors");
+  if (!content.trim()) return { ok: false, error: t0("promptEmpty") };
+  if (content.length > PROMPT_SECTION_MAX) return { ok: false, error: t0("promptTooLarge") };
   try {
     const conn = await getBotConnectionOr404(botId);
     const prompt = await putPrompt(conn, content);
@@ -74,7 +73,7 @@ export async function savePromptAction(botId: string, content: string, note?: st
   }
 }
 
-export async function revertPromptAction(botId: string): Promise<PromptResult> {
+async function revertPromptActionInner(botId: string): Promise<PromptResult> {
   try {
     const conn = await getBotConnectionOr404(botId);
     const prompt = await deletePrompt(conn);
@@ -108,7 +107,7 @@ export async function revertPromptAction(botId: string): Promise<PromptResult> {
  * On a sections-aware bot `deletePrompt` clears only the whole override; section overrides
  * stay, and `sectionsKept` says how many so the UI doesn't claim a full restore.
  */
-export async function restorePromptVersionAction(botId: string, versionId: string): Promise<PromptResult> {
+async function restorePromptVersionActionInner(botId: string, versionId: string): Promise<PromptResult> {
   const t = await getTranslations("Errors");
   if (!z.string().uuid().safeParse(versionId).success) return { ok: false, error: t("invalidInput") };
   try {
@@ -116,6 +115,7 @@ export async function restorePromptVersionAction(botId: string, versionId: strin
     const source = await getPromptVersion(botId, versionId);
     // A section snapshot is restored by restoreSectionVersionAction, never as the whole prompt.
     if (!source || source.section) return { ok: false, error: t("versionNotFound") };
+    if (source.content.length > PROMPT_SECTION_MAX) return { ok: false, error: t("promptTooLarge") };
 
     const prompt = source.isOverridden ? await putPrompt(conn, source.content) : await deletePrompt(conn);
     const user = await getCurrentUser();
@@ -201,7 +201,7 @@ async function conflictResult(botId: string, err: unknown): Promise<SectionResul
   return { ok: false, error: failure.message };
 }
 
-export async function saveSectionAction(botId: string, input: unknown): Promise<SectionResult> {
+async function saveSectionActionInner(botId: string, input: unknown): Promise<SectionResult> {
   const parsed = SaveSectionSchema.safeParse(input);
   if (!parsed.success) {
     const t = await getTranslations("Errors");
@@ -226,7 +226,7 @@ export async function saveSectionAction(botId: string, input: unknown): Promise<
   }
 }
 
-export async function resetSectionAction(botId: string, key: string): Promise<SectionResult> {
+async function resetSectionActionInner(botId: string, key: string): Promise<SectionResult> {
   if (!SectionKeySchema.safeParse(key).success) {
     const t = await getTranslations("Errors");
     return { ok: false, error: t("invalidInput") };
@@ -254,7 +254,7 @@ export async function resetSectionAction(botId: string, key: string): Promise<Se
  * snapshot is PUT with today's `default_hash` (so it can't be refused as stale), a default
  * snapshot is a DELETE. Recorded as a fresh `restore` version, like the whole-prompt restore.
  */
-export async function restoreSectionVersionAction(botId: string, versionId: string): Promise<SectionResult> {
+async function restoreSectionVersionActionInner(botId: string, versionId: string): Promise<SectionResult> {
   const t = await getTranslations("Errors");
   if (!z.string().uuid().safeParse(versionId).success) return { ok: false, error: t("invalidInput") };
   try {
@@ -340,4 +340,41 @@ export async function getPromptAction(botId: string): Promise<PromptReadResult> 
   } catch (err) {
     return { ok: false, error: toFailure(err).message };
   }
+}
+
+// Per-bot in-process serialization for prompt mutations, so the bot write,
+// version snapshot and audit row for one bot cannot interleave with another.
+const promptLocks = new Map<string, Promise<void>>();
+async function withBotLock<T>(botId: string, fn: () => Promise<T>): Promise<T> {
+  const prev = promptLocks.get(botId) ?? Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>((resolve) => { release = resolve; });
+  const chained = prev.then(() => current);
+  promptLocks.set(botId, chained);
+  await prev;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (promptLocks.get(botId) === chained) promptLocks.delete(botId);
+  }
+}
+
+export async function savePromptAction(...args: Parameters<typeof savePromptActionInner>): ReturnType<typeof savePromptActionInner> {
+  return withBotLock(args[0], () => savePromptActionInner(...args));
+}
+export async function revertPromptAction(...args: Parameters<typeof revertPromptActionInner>): ReturnType<typeof revertPromptActionInner> {
+  return withBotLock(args[0], () => revertPromptActionInner(...args));
+}
+export async function restorePromptVersionAction(...args: Parameters<typeof restorePromptVersionActionInner>): ReturnType<typeof restorePromptVersionActionInner> {
+  return withBotLock(args[0], () => restorePromptVersionActionInner(...args));
+}
+export async function saveSectionAction(...args: Parameters<typeof saveSectionActionInner>): ReturnType<typeof saveSectionActionInner> {
+  return withBotLock(args[0], () => saveSectionActionInner(...args));
+}
+export async function resetSectionAction(...args: Parameters<typeof resetSectionActionInner>): ReturnType<typeof resetSectionActionInner> {
+  return withBotLock(args[0], () => resetSectionActionInner(...args));
+}
+export async function restoreSectionVersionAction(...args: Parameters<typeof restoreSectionVersionActionInner>): ReturnType<typeof restoreSectionVersionActionInner> {
+  return withBotLock(args[0], () => restoreSectionVersionActionInner(...args));
 }

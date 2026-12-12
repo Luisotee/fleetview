@@ -122,7 +122,7 @@ function SettingControl({
     return (
       <span className="inline-flex items-center gap-2 font-mono text-[12px] text-[var(--fg-2)]">
         <Icon name="shield" size={12} className="text-[var(--fg-3)]" />
-        {String(value ?? "********")}
+        {"********"}
       </span>
     );
   }

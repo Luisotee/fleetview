@@ -16,6 +16,7 @@ import { inviteSignUpContext } from "@/lib/auth-options";
 import { requireAdmin } from "@/lib/current-user";
 import { db } from "@/lib/db";
 import { invitations, user } from "@/lib/db/schema";
+import { hashInviteToken } from "@/lib/invite-token";
 import { writeAudit } from "@/lib/registry";
 import { genericErrorMessage, isInternalDbError } from "@/lib/safe-error";
 
@@ -81,22 +82,29 @@ export async function createInviteAction(
     if (!parsed.success) return { ok: false, error: firstError(t, parsed.error) };
 
     const email = parsed.data.email.toLowerCase();
+    const [existing] = await db
+      .select({ id: user.id })
+      .from(user)
+      .where(eq(user.email, email))
+      .limit(1);
+    if (existing) return { ok: false, error: t("accountExists") };
     // Admins reach every bot, so bot grants only apply to member invites.
     const botIds =
       parsed.data.role === "member" ? await filterExistingBotIds(parsed.data.botIds) : [];
-    // One pending invite per email: re-inviting replaces any outstanding link.
-    await db
-      .delete(invitations)
-      .where(and(eq(invitations.email, email), isNull(invitations.acceptedAt)));
+    // One pending invite per email: re-inviting replaces any outstanding link,
+    // atomically, so a revoke racing a re-invite cannot leave two pending rows.
     const token = randomUUID();
-    await db.insert(invitations).values({
-      email,
-      role: parsed.data.role,
-      botIds,
-      token,
-      invitedBy: admin.id,
-      expiresAt: new Date(Date.now() + INVITE_TTL_MS),
-    });
+    await db.batch([
+      db.delete(invitations).where(and(eq(invitations.email, email), isNull(invitations.acceptedAt))),
+      db.insert(invitations).values({
+        email,
+        role: parsed.data.role,
+        botIds,
+        token: hashInviteToken(token),
+        invitedBy: admin.id,
+        expiresAt: new Date(Date.now() + INVITE_TTL_MS),
+      }),
+    ]);
     await writeAudit({
       botId: null,
       actor: admin.email,
@@ -136,7 +144,7 @@ export async function acceptInviteAction(
     .set({ claimedAt: new Date() })
     .where(
       and(
-        eq(invitations.token, token),
+        eq(invitations.token, hashInviteToken(token)),
         isNull(invitations.acceptedAt),
         gt(invitations.expiresAt, new Date()),
       ),
@@ -168,15 +176,34 @@ export async function acceptInviteAction(
       username: parsed.data.username,
     };
     const reqHeaders = await headers();
-    const { user: created } = await inviteSignUpContext.run({ email: invite.email }, () =>
-      auth.api.signUpEmail({ body, headers: reqHeaders }),
+    const { user: created } = await inviteSignUpContext.run(
+      { email: invite.email, inviteId: invite.id },
+      () => auth.api.signUpEmail({ body, headers: reqHeaders }),
     );
-    // Consume this specific invite (single-use, deterministic).
-    await db
+    // Consume this specific invite (single-use, deterministic). If it was revoked
+    // while the account was being created, delete the just-created user (its
+    // sessions/accounts cascade) and fail.
+    const consumed = await db
       .update(invitations)
       .set({ acceptedAt: new Date() })
-      .where(eq(invitations.id, invite.id));
+      .where(and(eq(invitations.id, invite.id), isNull(invitations.acceptedAt)))
+      .returning({ id: invitations.id });
+    if (consumed.length === 0) {
+      await db.delete(user).where(eq(user.id, created.id)).catch(() => {});
+      return { ok: false, error: t("inviteInvalid") };
+    }
     userId = created.id;
+    // Always audit acceptance, for every role.
+    try {
+      await writeAudit({
+        botId: null,
+        actor: invite.email,
+        action: "member.accepted",
+        meta: { userId, role: invite.role, source: "invite" },
+      });
+    } catch (err) {
+      console.error(`invite accept: acceptance audit failed for user ${userId}`, err);
+    }
   } catch (err) {
     if (isAPIError(err)) {
       const code = err.body?.code;
@@ -201,7 +228,12 @@ export async function acceptInviteAction(
   // and the invite is consumed, so failing here would strand a signed-in user whose
   // retry can only hit "invite invalid". A failure is logged + audited instead, and
   // an admin can fix the grants on the Members page (the member shows "0 bots").
-  if (invite.role === "member" && invite.botIds.length > 0) {
+  const [inviteNow] = await db
+    .select({ id: invitations.id })
+    .from(invitations)
+    .where(eq(invitations.id, invite.id))
+    .limit(1);
+  if (invite.role === "member" && invite.botIds.length > 0 && inviteNow) {
     try {
       const granted = await setMemberBotAccess(
         userId,

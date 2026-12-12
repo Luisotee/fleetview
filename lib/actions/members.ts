@@ -38,6 +38,15 @@ async function dropPendingInvites(inviterId: string): Promise<void> {
     .where(and(eq(invitations.invitedBy, inviterId), isNull(invitations.acceptedAt)));
 }
 
+/** True when `targetId` is the only remaining admin. */
+async function isLastAdmin(targetId: string): Promise<boolean> {
+  const rows = await db
+    .select({ id: user.id })
+    .from(user)
+    .where(eq(user.role, "admin"));
+  return rows.length === 1 && rows[0]?.id === targetId;
+}
+
 const roleSchema = z.enum(["admin", "member"]);
 
 /** Admin-only: change a member's role. Guards against self-demotion lockout. */
@@ -56,6 +65,9 @@ export async function changeMemberRoleAction(userId: string, role: string): Prom
       .where(eq(user.id, userId))
       .limit(1);
     if (!target) return { ok: false, error: t("invalidInput") };
+    if (target.role === "admin" && parsedRole.data !== "admin" && (await isLastAdmin(userId))) {
+      return { ok: false, error: t("lastAdminProtected") };
+    }
     // A role change starts the user from no bot grants: admins can't see or edit
     // grants (they reach every bot), so leftovers would silently come back on a
     // later demotion. Cleared BEFORE setRole so a promotion can't leave stale rows.
@@ -120,7 +132,22 @@ export async function removeMemberAction(userId: string): Promise<ActionState> {
   try {
     const admin = await requireAdmin();
     if (userId === admin.id) return { ok: false, error: t("cannotRemoveSelf") };
+    const [target] = await db
+      .select({ email: user.email, role: user.role })
+      .from(user)
+      .where(eq(user.id, userId))
+      .limit(1);
+    if (target?.role === "admin" && (await isLastAdmin(userId))) {
+      return { ok: false, error: t("lastAdminProtected") };
+    }
     await dropPendingInvites(userId);
+    // Also drop pending invites addressed to the removed person, so a stale
+    // pre-removal invite cannot revive the account.
+    if (target?.email) {
+      await db
+        .delete(invitations)
+        .where(and(eq(invitations.email, target.email.toLowerCase()), isNull(invitations.acceptedAt)));
+    }
     await auth.api.removeUser({ headers: await headers(), body: { userId } });
     await writeAudit({
       botId: null,
@@ -150,9 +177,10 @@ export async function resetMemberPasswordAction(
       return { ok: false, error: t("passwordTooShort") };
     }
     const reqHeaders = await headers();
+    // Revoke first (so existing sessions cannot keep a pre-reset session alive
+    // during the window), set the password, then revoke again.
+    await auth.api.revokeUserSessions({ headers: reqHeaders, body: { userId } });
     await auth.api.setUserPassword({ headers: reqHeaders, body: { userId, newPassword } });
-    // The reset is the recovery step for a possibly compromised account, so also
-    // sign that user out everywhere (changeOwnPasswordAction does the same).
     await auth.api.revokeUserSessions({ headers: reqHeaders, body: { userId } });
     // Audit the reset, never the password.
     await writeAudit({

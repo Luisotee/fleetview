@@ -18,6 +18,9 @@ import { getCurrentUser } from "@/lib/current-user";
 import { KB_MAX_BATCH_FILES, KB_MAX_FILE_SIZE_BYTES } from "@/lib/bots-shared";
 import { getAuthorizedConnection } from "@/lib/access";
 import { writeAudit } from "@/lib/registry";
+import { db } from "@/lib/db";
+import { botAccess, bots, user } from "@/lib/db/schema";
+import { and, eq } from "drizzle-orm";
 
 export type KbResult = { ok: true; message: string } | { ok: false; error: string };
 
@@ -111,12 +114,50 @@ function zipOutcomes(
  * files nobody tried. A per-file 4xx does not stop the run — one malformed PDF should not
  * abandon the other nineteen.
  */
+type BotFingerprint = { baseUrl: string; apiKeyCiphertext: string; apiKeyIv: string; apiKeyAuthTag: string };
+
+async function stillAuthorized(
+  botId: string,
+  userId: string,
+  fingerprint: BotFingerprint,
+): Promise<boolean> {
+  const [bot] = await db
+    .select({
+      baseUrl: bots.baseUrl,
+      apiKeyCiphertext: bots.apiKeyCiphertext,
+      apiKeyIv: bots.apiKeyIv,
+      apiKeyAuthTag: bots.apiKeyAuthTag,
+    })
+    .from(bots)
+    .where(eq(bots.id, botId))
+    .limit(1);
+  if (
+    !bot ||
+    bot.baseUrl !== fingerprint.baseUrl ||
+    bot.apiKeyCiphertext !== fingerprint.apiKeyCiphertext ||
+    bot.apiKeyIv !== fingerprint.apiKeyIv ||
+    bot.apiKeyAuthTag !== fingerprint.apiKeyAuthTag
+  ) {
+    return false;
+  }
+  const [u] = await db.select({ role: user.role }).from(user).where(eq(user.id, userId)).limit(1);
+  if (u?.role === "admin") return true;
+  const [grant] = await db
+    .select({ botId: botAccess.botId })
+    .from(botAccess)
+    .where(and(eq(botAccess.userId, userId), eq(botAccess.botId, botId)))
+    .limit(1);
+  return Boolean(grant);
+}
+
 async function uploadKbSequentially(
   conn: BotConnection,
   files: File[],
+  recheck?: () => Promise<boolean>,
 ): Promise<KbBatchUploadResponse> {
   const results: KbBatchFileResult[] = [];
   for (const file of files) {
+    if (recheck && !(await recheck())) break;
     try {
       const one = await uploadKb(conn, file);
       results.push({
@@ -205,6 +246,7 @@ export async function uploadKbBatchAction(
   for (const file of files) {
     if (file.size === 0) return reject(tk("emptyFile"));
     if (!/\.pdf$/i.test(file.name)) return reject(t("pdfOnly"));
+    if ((await file.slice(0, 5).text()) !== "%PDF-") return reject(t("pdfOnly"));
     if (file.size > KB_MAX_FILE_SIZE_BYTES) {
       return reject(tk("fileTooLarge", { max: KB_MAX_FILE_SIZE_BYTES / (1024 * 1024) }));
     }
@@ -228,7 +270,20 @@ export async function uploadKbBatchAction(
       return { ok: false, error: failure.message, disposition };
     }
     try {
-      res = await uploadKbSequentially(conn, files);
+      const [bot] = await db
+        .select({
+          baseUrl: bots.baseUrl,
+          apiKeyCiphertext: bots.apiKeyCiphertext,
+          apiKeyIv: bots.apiKeyIv,
+          apiKeyAuthTag: bots.apiKeyAuthTag,
+        })
+        .from(bots)
+        .where(eq(bots.id, botId))
+        .limit(1);
+      const me = await getCurrentUser();
+      res = await uploadKbSequentially(conn, files, async () =>
+        bot ? stillAuthorized(botId, me.id, bot) : false,
+      );
     } catch (fallbackErr) {
       const fallbackFailure = toFailure(fallbackErr);
       return { ok: false, error: fallbackFailure.message, disposition: dispositionOf(fallbackFailure) };

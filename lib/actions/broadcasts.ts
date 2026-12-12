@@ -97,10 +97,10 @@ export async function createBroadcastAction(
       action: "broadcast.create",
       meta: {
         broadcastId: broadcast.id,
-        audience,
+        audience: broadcast.audience,
         platforms: broadcast.platforms,
         recipients: broadcast.counts.pending,
-        textLength: text.length,
+        textLength: broadcast.text.length,
       },
     });
     revalidatePath(`/bots/${botId}/broadcasts`);
