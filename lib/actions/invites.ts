@@ -15,7 +15,7 @@ import { auth } from "@/lib/auth";
 import { inviteSignUpContext } from "@/lib/auth-options";
 import { requireAdmin } from "@/lib/current-user";
 import { db } from "@/lib/db";
-import { invitations, user } from "@/lib/db/schema";
+import { invitations, session, user } from "@/lib/db/schema";
 import { hashInviteToken } from "@/lib/invite-token";
 import { writeAudit } from "@/lib/registry";
 import { genericErrorMessage, isInternalDbError } from "@/lib/safe-error";
@@ -195,8 +195,12 @@ export async function acceptInviteAction(
         // Never leave the just-created account (and its session cookie) alive
         // silently: log it, revoke its sessions as a fallback, and audit it.
         console.error(`invite accept: cleanup delete failed for user ${created.id}`, cleanupErr);
-        await auth.api
-          .revokeUserSessions({ headers: reqHeaders, body: { userId: created.id } })
+        // Fallback: drop the sessions directly. The admin-plugin endpoint the auth
+        // client exposes requires an admin session, and these are the invitee's
+        // headers (no session), so it would always answer UNAUTHORIZED.
+        await db
+          .delete(session)
+          .where(eq(session.userId, created.id))
           .catch((revokeErr) => console.error(`invite accept: session revoke failed for user ${created.id}`, revokeErr));
         await writeAudit({
           botId: null,

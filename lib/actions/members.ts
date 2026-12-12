@@ -85,8 +85,23 @@ export async function changeMemberRoleAction(userId: string, role: string): Prom
       if (!(await demoteAdminGuarded(userId, parsedRole.data))) {
         return { ok: false, error: t("lastAdminProtected") };
       }
-      await setMemberBotAccess(userId, [], admin.id);
-      await dropPendingInvites(userId);
+      try {
+        await setMemberBotAccess(userId, [], admin.id);
+        await dropPendingInvites(userId);
+      } catch (cleanupErr) {
+        // The demotion is committed. Its cleanup must not turn the action into a
+        // false error (the role did change), so log and audit it, then carry on
+        // to the main audit row.
+        console.error(`member role change: cleanup failed for user ${userId}`, cleanupErr);
+        await writeAudit({
+          botId: null,
+          actor: admin.email,
+          action: "member.role-change-cleanup-failed",
+          meta: { userId, role: parsedRole.data },
+        }).catch((auditErr) =>
+          console.error(`member role change: cleanup audit failed for user ${userId}`, auditErr),
+        );
+      }
     } else {
       // A role change starts the user from no bot grants: admins can't see or edit
       // grants (they reach every bot), so leftovers would silently come back on a
@@ -165,15 +180,27 @@ export async function removeMemberAction(userId: string): Promise<ActionState> {
     } else {
       await auth.api.removeUser({ headers: await headers(), body: { userId } });
     }
-    await dropPendingInvites(userId);
-    // Also drop pending invites addressed to the removed person, so a stale
-    // pre-removal invite cannot revive the account.
-    if (target?.email) {
-      await db
-        .delete(invitations)
-        .where(and(eq(invitations.email, target.email.toLowerCase()), isNull(invitations.acceptedAt)));
-    }
-    await writeAudit({
+    try {
+      await dropPendingInvites(userId);
+      // Also drop pending invites addressed to the removed person, so a stale
+      // pre-removal invite cannot revive the account.
+      if (target?.email) {
+        await db
+          .delete(invitations)
+          .where(and(eq(invitations.email, target.email.toLowerCase()), isNull(invitations.acceptedAt)));
+      }
+    } catch (cleanupErr) {
+      // The removal is committed; cleanup must not turn it into a false error.
+      console.error(`member remove: cleanup failed for user ${userId}`, cleanupErr);
+      await writeAudit({
+        botId: null,
+        actor: admin.email,
+        action: "member.remove-cleanup-failed",
+        meta: { userId },
+      }).catch((auditErr) =>
+        console.error(`member remove: cleanup audit failed for user ${userId}`, auditErr),
+      );
+    }    await writeAudit({
       botId: null,
       actor: admin.email,
       action: "member.remove",

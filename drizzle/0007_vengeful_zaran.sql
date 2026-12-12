@@ -1,4 +1,4 @@
-UPDATE "invitations" SET "token" = encode(sha256(convert_to("token", 'UTF8')), 'hex');
+UPDATE "invitations" SET "token" = encode(sha256(convert_to("token", 'UTF8')), 'hex') WHERE "token" !~ '^[0-9a-f]{64}$';
 --> statement-breakpoint
 DELETE FROM "invitations" i USING "invitations" j
 WHERE i."accepted_at" IS NULL AND j."accepted_at" IS NULL
