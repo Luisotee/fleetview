@@ -26,6 +26,13 @@ import { wholeOverrideActive } from "@/lib/prompt-shared";
 /** Cap free-text notes so the history list stays readable and the column bounded. */
 const NOTE_MAX = 200;
 
+/**
+ * Whole-prompt override cap. The bot's own `UpdatePromptRequest.content` is
+ * `max_length=100_000` (ai-boilerplate `schemas.py`), so reject locally instead
+ * of paying a round trip for a 422. Same number as a section, different rule.
+ */
+const WHOLE_PROMPT_MAX = 100_000;
+
 function cleanNote(note: string | undefined | null): string | null {
   const trimmed = note?.trim();
   return trimmed ? trimmed.slice(0, NOTE_MAX) : null;
@@ -47,7 +54,7 @@ export type PromptResult =
 async function savePromptActionInner(botId: string, content: string, note?: string): Promise<PromptResult> {
   const t0 = await getTranslations("Errors");
   if (!content.trim()) return { ok: false, error: t0("promptEmpty") };
-  if (content.length > PROMPT_SECTION_MAX) return { ok: false, error: t0("promptTooLarge") };
+  if (content.length > WHOLE_PROMPT_MAX) return { ok: false, error: t0("promptTooLarge") };
   try {
     const conn = await getBotConnectionOr404(botId);
     const prompt = await putPrompt(conn, content);
@@ -115,7 +122,7 @@ async function restorePromptVersionActionInner(botId: string, versionId: string)
     const source = await getPromptVersion(botId, versionId);
     // A section snapshot is restored by restoreSectionVersionAction, never as the whole prompt.
     if (!source || source.section) return { ok: false, error: t("versionNotFound") };
-    if (source.isOverridden && source.content.length > PROMPT_SECTION_MAX) return { ok: false, error: t("promptTooLarge") };
+    if (source.isOverridden && source.content.length > WHOLE_PROMPT_MAX) return { ok: false, error: t("promptTooLarge") };
 
     const prompt = source.isOverridden ? await putPrompt(conn, source.content) : await deletePrompt(conn);
     const user = await getCurrentUser();

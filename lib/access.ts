@@ -3,12 +3,12 @@ import "server-only";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { cache } from "react";
 
-import type { BotConnection } from "./bot-api";
+import type { BotConnection, BotConnectionSnapshot } from "./bot-api";
 import type { Bot } from "./bots-shared";
 import { getCurrentUserOrNull, type CurrentUser } from "./current-user";
 import { db } from "./db";
 import { botAccess, bots } from "./db/schema";
-import { getBot, getBotConnection, listBots, toClientBot } from "./registry";
+import { getBot, getBotConnection, getBotConnectionSnapshot, listBots, toClientBot } from "./registry";
 
 /**
  * The ONE place that decides which bots a user can reach. Admins reach every
@@ -67,6 +67,18 @@ export async function getAuthorizedConnection(botId: string): Promise<BotConnect
   const user = await getCurrentUserOrNull();
   if (!user || !(await canAccessBot(user, botId))) return null;
   return getBotConnection(botId);
+}
+
+/**
+ * Like `getAuthorizedConnection`, plus the encrypted columns from the same read,
+ * for a caller that re-checks "the bot is unchanged" after a long call.
+ */
+export async function getAuthorizedConnectionSnapshot(
+  botId: string,
+): Promise<BotConnectionSnapshot | null> {
+  const user = await getCurrentUserOrNull();
+  if (!user || !(await canAccessBot(user, botId))) return null;
+  return getBotConnectionSnapshot(botId);
 }
 
 // --- Admin data helpers (callers must `requireAdmin()` first) ---------------

@@ -18,6 +18,21 @@ export type BotConnection = {
   apiKey: string;
 };
 
+/**
+ * A connection plus the encrypted registry columns it was built from, read in
+ * the SAME query. Callers that later re-check "the bot is unchanged" compare
+ * against `fingerprint`; a separate read could disagree after a re-key.
+ */
+export type BotConnectionSnapshot = {
+  conn: BotConnection;
+  fingerprint: {
+    baseUrl: string;
+    apiKeyCiphertext: string;
+    apiKeyIv: string;
+    apiKeyAuthTag: string;
+  };
+};
+
 /** A non-2xx response from the bot (FastAPI `{ detail }` body parsed when present). */
 export class BotApiError extends Error {
   constructor(

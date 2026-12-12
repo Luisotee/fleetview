@@ -16,7 +16,7 @@ import {
 } from "./_shared";
 import { getCurrentUser } from "@/lib/current-user";
 import { KB_MAX_BATCH_FILES, KB_MAX_FILE_SIZE_BYTES } from "@/lib/bots-shared";
-import { getAuthorizedConnection } from "@/lib/access";
+import { getAuthorizedConnectionSnapshot } from "@/lib/access";
 import { writeAudit } from "@/lib/registry";
 import { db } from "@/lib/db";
 import { botAccess, bots, user } from "@/lib/db/schema";
@@ -234,35 +234,15 @@ export async function uploadKbBatchAction(
 
   if (!botId?.trim()) return reject(t("missingBotId"));
 
-  // Snapshot the bot fingerprint BEFORE resolving conn (and long before the
-  // ~112s batch call): the sequential fallback rechecks every file against
-  // this snapshot, so a re-point or re-key at any point after it fails closed
-  // instead of passing with conn's older URL/key.
-  let botFingerprint: BotFingerprint | null = null;
-  let meId: string | null = null;
-  try {
-    const [bot] = await db
-      .select({
-        baseUrl: bots.baseUrl,
-        apiKeyCiphertext: bots.apiKeyCiphertext,
-        apiKeyIv: bots.apiKeyIv,
-        apiKeyAuthTag: bots.apiKeyAuthTag,
-      })
-      .from(bots)
-      .where(eq(bots.id, botId))
-      .limit(1);
-    botFingerprint = bot ?? null;
-    meId = (await getCurrentUser()).id;
-  } catch {
-    botFingerprint = null;
-    meId = null;
-  }
-
   // Authorize first, so an unauthorized caller causes no parsing or validation work. Resolved
   // outside the try rather than via getBotConnectionOr404: that helper throws a plain Error,
-  // which toFailure would mislabel as a transport fault and mark retryable.
-  const conn = await getAuthorizedConnection(botId);
-  if (!conn) return reject(t("botNotFound"));
+  // which toFailure would mislabel as a transport fault and mark retryable. The snapshot reads
+  // the connection and the fingerprint columns in ONE query, so the fallback's "bot unchanged"
+  // recheck can never disagree with the connection it is sending with.
+  const snapshot = await getAuthorizedConnectionSnapshot(botId);
+  if (!snapshot) return reject(t("botNotFound"));
+  const { conn, fingerprint: botFingerprint } = snapshot;
+  const meId = (await getCurrentUser()).id;
 
   const files = formData.getAll("files").filter((v): v is File => v instanceof File);
   const keys = formData.getAll("keys").map(String);
@@ -303,7 +283,7 @@ export async function uploadKbBatchAction(
     }
     try {
       res = await uploadKbSequentially(conn, files, async () =>
-        botFingerprint && meId ? stillAuthorized(botId, meId, botFingerprint) : false,
+        stillAuthorized(botId, meId, botFingerprint),
       );
     } catch (fallbackErr) {
       const fallbackFailure = toFailure(fallbackErr);

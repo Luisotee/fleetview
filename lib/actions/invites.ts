@@ -298,12 +298,18 @@ export async function acceptInviteAction(
   redirect("/");
 }
 
-/** Admin-only: revoke a pending invite. */
+/** Admin-only: revoke a pending invite. Never removes an already-accepted row. */
 export async function revokeInviteAction(id: string): Promise<ActionState> {
   const t = await getTranslations("Errors");
   try {
     const admin = await requireAdmin();
-    await db.delete(invitations).where(eq(invitations.id, id));
+    const deleted = await db
+      .delete(invitations)
+      .where(and(eq(invitations.id, id), isNull(invitations.acceptedAt)))
+      .returning({ id: invitations.id });
+    // Already accepted (or gone): nothing to revoke. Refuse rather than delete
+    // the consumed row, which would strip a just-created member of their grants.
+    if (deleted.length === 0) return { ok: false, error: t("invalidInput") };
     await writeAudit({
       botId: null,
       actor: admin.email,
