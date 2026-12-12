@@ -189,7 +189,22 @@ export async function acceptInviteAction(
       .where(and(eq(invitations.id, invite.id), isNull(invitations.acceptedAt)))
       .returning({ id: invitations.id });
     if (consumed.length === 0) {
-      await db.delete(user).where(eq(user.id, created.id)).catch(() => {});
+      try {
+        await db.delete(user).where(eq(user.id, created.id));
+      } catch (cleanupErr) {
+        // Never leave the just-created account (and its session cookie) alive
+        // silently: log it, revoke its sessions as a fallback, and audit it.
+        console.error(`invite accept: cleanup delete failed for user ${created.id}`, cleanupErr);
+        await auth.api
+          .revokeUserSessions({ headers: reqHeaders, body: { userId: created.id } })
+          .catch((revokeErr) => console.error(`invite accept: session revoke failed for user ${created.id}`, revokeErr));
+        await writeAudit({
+          botId: null,
+          actor: invite.email,
+          action: "member.invite-cleanup-failed",
+          meta: { userId: created.id, role: invite.role, source: "invite" },
+        }).catch((auditErr) => console.error(`invite accept: cleanup audit failed for user ${created.id}`, auditErr));
+      }
       return { ok: false, error: t("inviteInvalid") };
     }
     userId = created.id;
@@ -228,24 +243,40 @@ export async function acceptInviteAction(
   // and the invite is consumed, so failing here would strand a signed-in user whose
   // retry can only hit "invite invalid". A failure is logged + audited instead, and
   // an admin can fix the grants on the Members page (the member shows "0 bots").
-  const [inviteNow] = await db
-    .select({ id: invitations.id })
-    .from(invitations)
-    .where(eq(invitations.id, invite.id))
-    .limit(1);
-  if (invite.role === "member" && invite.botIds.length > 0 && inviteNow) {
+  if (invite.role === "member" && invite.botIds.length > 0) {
     try {
-      const granted = await setMemberBotAccess(
-        userId,
-        await filterExistingBotIds(invite.botIds),
-        invite.invitedBy,
-      );
-      await writeAudit({
-        botId: null,
-        actor: invite.email,
-        action: "member.bot-access",
-        meta: { userId, botIds: granted, source: "invite" },
-      });
+      const [inviteNow] = await db
+        .select({ id: invitations.id })
+        .from(invitations)
+        .where(eq(invitations.id, invite.id))
+        .limit(1);
+      if (!inviteNow) {
+        // Revoked right after acceptance: skip the grants, but audit the skip
+        // instead of silently leaving the member with 0 bots.
+        console.error(`invite accept: invite row gone before grants for user ${userId}`);
+        try {
+          await writeAudit({
+            botId: null,
+            actor: invite.email,
+            action: "member.bot-access-failed",
+            meta: { userId, botIds: invite.botIds, source: "invite" },
+          });
+        } catch {
+          // Already logged above; never block the redirect on the audit write.
+        }
+      } else {
+        const granted = await setMemberBotAccess(
+          userId,
+          await filterExistingBotIds(invite.botIds),
+          invite.invitedBy,
+        );
+        await writeAudit({
+          botId: null,
+          actor: invite.email,
+          action: "member.bot-access",
+          meta: { userId, botIds: granted, source: "invite" },
+        });
+      }
     } catch (err) {
       console.error(`invite accept: bot grants failed for user ${userId}`, err);
       try {

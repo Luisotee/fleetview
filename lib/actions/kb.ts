@@ -99,21 +99,6 @@ function zipOutcomes(
   });
 }
 
-/**
- * Deployment-drift insurance for a bot that predates the batch route: send the files one at a
- * time through /knowledge-base/upload and synthesize the batch shape, so the action's contract
- * with the client never changes.
- *
- * Sequential rather than Promise.all — not for rate-limit reasons (slowapi keys per client IP
- * AND URL path, so this route has its own budget, separate from the batch route's) but because
- * a bot that is already failing should not be hammered, and because sequential gives ordered
- * partial success: the operator can see exactly how far we got.
- *
- * Stops at the first 429 or transport fault and leaves the remainder UNSENT (absent from
- * `results`, which zipOutcomes turns into "unsent") rather than fabricating rejections for
- * files nobody tried. A per-file 4xx does not stop the run — one malformed PDF should not
- * abandon the other nineteen.
- */
 type BotFingerprint = { baseUrl: string; apiKeyCiphertext: string; apiKeyIv: string; apiKeyAuthTag: string };
 
 async function stillAuthorized(
@@ -150,6 +135,21 @@ async function stillAuthorized(
   return Boolean(grant);
 }
 
+/**
+ * Deployment-drift insurance for a bot that predates the batch route: send the files one at a
+ * time through /knowledge-base/upload and synthesize the batch shape, so the action's contract
+ * with the client never changes.
+ *
+ * Sequential rather than Promise.all — not for rate-limit reasons (slowapi keys per client IP
+ * AND URL path, so this route has its own budget, separate from the batch route's) but because
+ * a bot that is already failing should not be hammered, and because sequential gives ordered
+ * partial success: the operator can see exactly how far we got.
+ *
+ * Stops at the first 429 or transport fault and leaves the remainder UNSENT (absent from
+ * `results`, which zipOutcomes turns into "unsent") rather than fabricating rejections for
+ * files nobody tried. A per-file 4xx does not stop the run — one malformed PDF should not
+ * abandon the other nineteen.
+ */
 async function uploadKbSequentially(
   conn: BotConnection,
   files: File[],
@@ -234,6 +234,30 @@ export async function uploadKbBatchAction(
 
   if (!botId?.trim()) return reject(t("missingBotId"));
 
+  // Snapshot the bot fingerprint BEFORE resolving conn (and long before the
+  // ~112s batch call): the sequential fallback rechecks every file against
+  // this snapshot, so a re-point or re-key at any point after it fails closed
+  // instead of passing with conn's older URL/key.
+  let botFingerprint: BotFingerprint | null = null;
+  let meId: string | null = null;
+  try {
+    const [bot] = await db
+      .select({
+        baseUrl: bots.baseUrl,
+        apiKeyCiphertext: bots.apiKeyCiphertext,
+        apiKeyIv: bots.apiKeyIv,
+        apiKeyAuthTag: bots.apiKeyAuthTag,
+      })
+      .from(bots)
+      .where(eq(bots.id, botId))
+      .limit(1);
+    botFingerprint = bot ?? null;
+    meId = (await getCurrentUser()).id;
+  } catch {
+    botFingerprint = null;
+    meId = null;
+  }
+
   // Authorize first, so an unauthorized caller causes no parsing or validation work. Resolved
   // outside the try rather than via getBotConnectionOr404: that helper throws a plain Error,
   // which toFailure would mislabel as a transport fault and mark retryable.
@@ -258,28 +282,6 @@ export async function uploadKbBatchAction(
     if (file.size > KB_MAX_FILE_SIZE_BYTES) {
       return reject(tk("fileTooLarge", { max: KB_MAX_FILE_SIZE_BYTES / (1024 * 1024) }));
     }
-  }
-
-  // Snapshot the bot fingerprint BEFORE the batch call (it can run ~112s): a
-  // re-point or re-key during it must fail the fallback recheck, not pass it.
-  let botFingerprint: BotFingerprint | null = null;
-  let meId: string | null = null;
-  try {
-    const [bot] = await db
-      .select({
-        baseUrl: bots.baseUrl,
-        apiKeyCiphertext: bots.apiKeyCiphertext,
-        apiKeyIv: bots.apiKeyIv,
-        apiKeyAuthTag: bots.apiKeyAuthTag,
-      })
-      .from(bots)
-      .where(eq(bots.id, botId))
-      .limit(1);
-    botFingerprint = bot ?? null;
-    meId = (await getCurrentUser()).id;
-  } catch {
-    botFingerprint = null;
-    meId = null;
   }
 
   let res: KbBatchUploadResponse;

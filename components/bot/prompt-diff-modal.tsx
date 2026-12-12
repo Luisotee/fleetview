@@ -40,7 +40,7 @@ export function PromptDiffModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [version, currentContent],
   );
-  const identical = added === 0 && removed === 0;
+  const identical = !tooLarge && added === 0 && removed === 0;
 
   if (!version) return null;
 

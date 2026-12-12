@@ -37,7 +37,13 @@ function valueMatchesType(setting: Setting, value: SettingValue): boolean {
       if (typeof value !== "boolean") return false;
       break;
   }
-  if (setting.choices && setting.choices.length > 0 && !setting.choices.includes(String(value))) return false;
+  if (setting.choices && setting.choices.length > 0) {
+    const ok =
+      setting.type === "int" || setting.type === "float"
+        ? setting.choices.some((c) => Number(c) === value)
+        : setting.choices.includes(String(value));
+    if (!ok) return false;
+  }
   return true;
 }
 

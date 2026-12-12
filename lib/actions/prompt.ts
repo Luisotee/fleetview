@@ -115,7 +115,7 @@ async function restorePromptVersionActionInner(botId: string, versionId: string)
     const source = await getPromptVersion(botId, versionId);
     // A section snapshot is restored by restoreSectionVersionAction, never as the whole prompt.
     if (!source || source.section) return { ok: false, error: t("versionNotFound") };
-    if (source.content.length > PROMPT_SECTION_MAX) return { ok: false, error: t("promptTooLarge") };
+    if (source.isOverridden && source.content.length > PROMPT_SECTION_MAX) return { ok: false, error: t("promptTooLarge") };
 
     const prompt = source.isOverridden ? await putPrompt(conn, source.content) : await deletePrompt(conn);
     const user = await getCurrentUser();
