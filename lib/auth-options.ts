@@ -42,7 +42,7 @@ const CLAIM_WINDOW_MS = 10 * 60_000;
  * public /api/auth/sign-up/email (a different async context) can never ride on
  * someone else's claim, even within the claim window.
  */
-export const inviteSignUpContext = new AsyncLocalStorage<{ email: string }>();
+export const inviteSignUpContext = new AsyncLocalStorage<{ email: string; inviteId?: string }>();
 
 // Two roles: "admin" (full user-management permissions) and "member" (none of
 // them — members use the fleet but can't manage people). Defining them through
@@ -71,10 +71,21 @@ export function buildAuthOptions(
     // signIn.email and signOut). Paths are relative to the base path.
     disabledPaths: [
       "/sign-in/username",
-      "/admin/set-role",
-      "/admin/remove-user",
-      "/admin/set-user-password",
+      "/admin/ban-user",
+      "/admin/create-user",
+      "/admin/get-user",
+      "/admin/has-permission",
       "/admin/impersonate-user",
+      "/admin/list-user-sessions",
+      "/admin/list-users",
+      "/admin/remove-user",
+      "/admin/revoke-user-session",
+      "/admin/revoke-user-sessions",
+      "/admin/set-role",
+      "/admin/set-user-password",
+      "/admin/stop-impersonating",
+      "/admin/unban-user",
+      "/admin/update-user",
       "/update-session",
     ],
     database: drizzleAdapter(db, {
@@ -109,7 +120,8 @@ export function buildAuthOptions(
                   if (!email) {
                     throw new APIError("BAD_REQUEST", { message: "Email is required." });
                   }
-                  if (inviteSignUpContext.getStore()?.email !== email) {
+                  const store = inviteSignUpContext.getStore();
+                  if (!store || store.email !== email || !store.inviteId) {
                     throw new APIError("FORBIDDEN", {
                       message: "Registration is by invitation only.",
                     });
@@ -120,6 +132,7 @@ export function buildAuthOptions(
                     .from(invitations)
                     .where(
                       and(
+                        eq(invitations.id, store.inviteId),
                         eq(invitations.email, email),
                         isNull(invitations.acceptedAt),
                         gt(invitations.expiresAt, now),
@@ -132,6 +145,19 @@ export function buildAuthOptions(
                     throw new APIError("FORBIDDEN", {
                       message: "Registration is by invitation only.",
                     });
+                  }
+                  // Authority lapses with the inviter: recheck they are still admin.
+                  if (invite.invitedBy !== "seed") {
+                    const [inviter] = await db
+                      .select({ role: user.role })
+                      .from(user)
+                      .where(eq(user.id, invite.invitedBy))
+                      .limit(1);
+                    if (inviter?.role !== "admin") {
+                      throw new APIError("FORBIDDEN", {
+                        message: "Registration is by invitation only.",
+                      });
+                    }
                   }
                   return { data: { ...newUser, role: invite.role } };
                 },

@@ -14,7 +14,7 @@
  * and timestamps carry insert-safe defaults.
  */
 import { sql } from "drizzle-orm";
-import { boolean, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 export const user = pgTable("user", {
   id: text("id").primaryKey(),
@@ -95,26 +95,35 @@ export const verification = pgTable("verification", {
  * Follows the project's own conventions (uuid id, tz-aware timestamps); FKs are
  * not enforced at the DB level here, matching `bots`/`auditLog`.
  */
-export const invitations = pgTable("invitations", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  email: text("email").notNull(),
-  role: text("role").notNull().default("member"), // "admin" | "member"
-  // Bots a *member* invitee is granted on accept (ignored for admins, who see all).
-  botIds: uuid("bot_ids")
-    .array()
-    .notNull()
-    .default(sql`ARRAY[]::uuid[]`),
-  token: text("token").notNull().unique(),
-  invitedBy: text("invited_by").notNull(), // user.id (Better Auth text id) or "seed"
-  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-  // Set (only) by presenting the token at accept time; the sign-up gate requires a
-  // recent claim, so the token — not just the email — is what unlocks registration.
-  claimedAt: timestamp("claimed_at", { withTimezone: true }),
-  acceptedAt: timestamp("accepted_at", { withTimezone: true }),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .default(sql`now()`),
-});
+export const invitations = pgTable(
+  "invitations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    email: text("email").notNull(),
+    role: text("role").notNull().default("member"), // "admin" | "member"
+    // Bots a *member* invitee is granted on accept (ignored for admins, who see all).
+    botIds: uuid("bot_ids")
+      .array()
+      .notNull()
+      .default(sql`ARRAY[]::uuid[]`),
+    token: text("token").notNull().unique(),
+    invitedBy: text("invited_by").notNull(), // user.id (Better Auth text id) or "seed"
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    // Set (only) by presenting the token at accept time; the sign-up gate requires a
+    // recent claim, so the token — not just the email — is what unlocks registration.
+    claimedAt: timestamp("claimed_at", { withTimezone: true }),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .default(sql`now()`),
+  },
+  (t) => [
+    // One pending invite per email.
+    uniqueIndex("invitations_pending_email_unq")
+      .on(t.email)
+      .where(sql`"accepted_at" IS NULL`),
+  ],
+);
 
 export type InvitationRow = typeof invitations.$inferSelect;
 export type NewInvitationRow = typeof invitations.$inferInsert;

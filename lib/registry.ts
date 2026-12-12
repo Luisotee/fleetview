@@ -3,7 +3,7 @@ import "server-only";
 import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { cache } from "react";
 
-import type { BotConnection } from "./bot-api";
+import type { BotConnection, BotConnectionSnapshot } from "./bot-api";
 import {
   CHANNELS,
   type Bot,
@@ -74,6 +74,32 @@ export const getBotConnection = cache(async (id: string): Promise<BotConnection 
   });
   return { id: row.id, baseUrl: row.baseUrl, apiKey };
 });
+
+/**
+ * Server-only: like `getBotConnection`, but also returns the encrypted columns
+ * from the SAME row, for callers that later re-check "the bot is unchanged"
+ * against the row reads (a separate query could disagree after a re-key).
+ */
+export const getBotConnectionSnapshot = cache(
+  async (id: string): Promise<BotConnectionSnapshot | null> => {
+    const [row] = await db.select().from(bots).where(eq(bots.id, id)).limit(1);
+    if (!row) return null;
+    const apiKey = decryptSecret({
+      ciphertext: row.apiKeyCiphertext,
+      iv: row.apiKeyIv,
+      authTag: row.apiKeyAuthTag,
+    });
+    return {
+      conn: { id: row.id, baseUrl: row.baseUrl, apiKey },
+      fingerprint: {
+        baseUrl: row.baseUrl,
+        apiKeyCiphertext: row.apiKeyCiphertext,
+        apiKeyIv: row.apiKeyIv,
+        apiKeyAuthTag: row.apiKeyAuthTag,
+      },
+    };
+  },
+);
 
 export type CreateBotInput = {
   name: string;

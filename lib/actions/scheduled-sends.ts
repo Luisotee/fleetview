@@ -113,8 +113,10 @@ export async function updateScheduledSendAction(botId: string, id: string, input
   const { fields, changed } = parsed.data;
   try {
     const conn = await getBotConnectionOr404(botId);
+    const existing = await getScheduledSend(conn, id);
+    if (existing.status !== "active" && existing.status !== "paused") return invalidInput();
     // Nothing changed: a PATCH would still recompute the next slot, so just re-read.
-    if (changed.length === 0) return { ok: true, send: await getScheduledSend(conn, id) };
+    if (changed.length === 0) return { ok: true, send: existing };
     const send = await updateScheduledSend(conn, id, pickFields(fields, changed));
     const user = await getCurrentUser();
     await writeAudit({

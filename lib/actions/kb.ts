@@ -16,8 +16,11 @@ import {
 } from "./_shared";
 import { getCurrentUser } from "@/lib/current-user";
 import { KB_MAX_BATCH_FILES, KB_MAX_FILE_SIZE_BYTES } from "@/lib/bots-shared";
-import { getAuthorizedConnection } from "@/lib/access";
+import { getAuthorizedConnectionSnapshot } from "@/lib/access";
 import { writeAudit } from "@/lib/registry";
+import { db } from "@/lib/db";
+import { botAccess, bots, user } from "@/lib/db/schema";
+import { and, eq } from "drizzle-orm";
 
 export type KbResult = { ok: true; message: string } | { ok: false; error: string };
 
@@ -96,6 +99,42 @@ function zipOutcomes(
   });
 }
 
+type BotFingerprint = { baseUrl: string; apiKeyCiphertext: string; apiKeyIv: string; apiKeyAuthTag: string };
+
+async function stillAuthorized(
+  botId: string,
+  userId: string,
+  fingerprint: BotFingerprint,
+): Promise<boolean> {
+  const [bot] = await db
+    .select({
+      baseUrl: bots.baseUrl,
+      apiKeyCiphertext: bots.apiKeyCiphertext,
+      apiKeyIv: bots.apiKeyIv,
+      apiKeyAuthTag: bots.apiKeyAuthTag,
+    })
+    .from(bots)
+    .where(eq(bots.id, botId))
+    .limit(1);
+  if (
+    !bot ||
+    bot.baseUrl !== fingerprint.baseUrl ||
+    bot.apiKeyCiphertext !== fingerprint.apiKeyCiphertext ||
+    bot.apiKeyIv !== fingerprint.apiKeyIv ||
+    bot.apiKeyAuthTag !== fingerprint.apiKeyAuthTag
+  ) {
+    return false;
+  }
+  const [u] = await db.select({ role: user.role }).from(user).where(eq(user.id, userId)).limit(1);
+  if (u?.role === "admin") return true;
+  const [grant] = await db
+    .select({ botId: botAccess.botId })
+    .from(botAccess)
+    .where(and(eq(botAccess.userId, userId), eq(botAccess.botId, botId)))
+    .limit(1);
+  return Boolean(grant);
+}
+
 /**
  * Deployment-drift insurance for a bot that predates the batch route: send the files one at a
  * time through /knowledge-base/upload and synthesize the batch shape, so the action's contract
@@ -114,9 +153,19 @@ function zipOutcomes(
 async function uploadKbSequentially(
   conn: BotConnection,
   files: File[],
+  recheck?: () => Promise<boolean>,
 ): Promise<KbBatchUploadResponse> {
   const results: KbBatchFileResult[] = [];
   for (const file of files) {
+    if (recheck) {
+      let ok = false;
+      try {
+        ok = await recheck();
+      } catch {
+        ok = false;
+      }
+      if (!ok) break;
+    }
     try {
       const one = await uploadKb(conn, file);
       results.push({
@@ -187,9 +236,13 @@ export async function uploadKbBatchAction(
 
   // Authorize first, so an unauthorized caller causes no parsing or validation work. Resolved
   // outside the try rather than via getBotConnectionOr404: that helper throws a plain Error,
-  // which toFailure would mislabel as a transport fault and mark retryable.
-  const conn = await getAuthorizedConnection(botId);
-  if (!conn) return reject(t("botNotFound"));
+  // which toFailure would mislabel as a transport fault and mark retryable. The snapshot reads
+  // the connection and the fingerprint columns in ONE query, so the fallback's "bot unchanged"
+  // recheck can never disagree with the connection it is sending with.
+  const snapshot = await getAuthorizedConnectionSnapshot(botId);
+  if (!snapshot) return reject(t("botNotFound"));
+  const { conn, fingerprint: botFingerprint } = snapshot;
+  const meId = (await getCurrentUser()).id;
 
   const files = formData.getAll("files").filter((v): v is File => v instanceof File);
   const keys = formData.getAll("keys").map(String);
@@ -205,6 +258,7 @@ export async function uploadKbBatchAction(
   for (const file of files) {
     if (file.size === 0) return reject(tk("emptyFile"));
     if (!/\.pdf$/i.test(file.name)) return reject(t("pdfOnly"));
+    if (!(await file.slice(0, 1024).text()).includes("%PDF-")) return reject(t("pdfOnly"));
     if (file.size > KB_MAX_FILE_SIZE_BYTES) {
       return reject(tk("fileTooLarge", { max: KB_MAX_FILE_SIZE_BYTES / (1024 * 1024) }));
     }
@@ -228,7 +282,9 @@ export async function uploadKbBatchAction(
       return { ok: false, error: failure.message, disposition };
     }
     try {
-      res = await uploadKbSequentially(conn, files);
+      res = await uploadKbSequentially(conn, files, async () =>
+        stillAuthorized(botId, meId, botFingerprint),
+      );
     } catch (fallbackErr) {
       const fallbackFailure = toFailure(fallbackErr);
       return { ok: false, error: fallbackFailure.message, disposition: dispositionOf(fallbackFailure) };

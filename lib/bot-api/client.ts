@@ -18,6 +18,21 @@ export type BotConnection = {
   apiKey: string;
 };
 
+/**
+ * A connection plus the encrypted registry columns it was built from, read in
+ * the SAME query. Callers that later re-check "the bot is unchanged" compare
+ * against `fingerprint`; a separate read could disagree after a re-key.
+ */
+export type BotConnectionSnapshot = {
+  conn: BotConnection;
+  fingerprint: {
+    baseUrl: string;
+    apiKeyCiphertext: string;
+    apiKeyIv: string;
+    apiKeyAuthTag: string;
+  };
+};
+
 /** A non-2xx response from the bot (FastAPI `{ detail }` body parsed when present). */
 export class BotApiError extends Error {
   constructor(
@@ -184,9 +199,18 @@ export async function botFetch(
       headers: finalHeaders,
       signal: controller.signal,
       cache: "no-store",
+      // Never follow a bot-supplied redirect off-bot (it would carry the API key).
+      // All paths below are the canonical bot routes, so a 3xx means the registered
+      // base URL is not the bot's final URL.
+      redirect: "manual",
     });
+    if (res.status >= 300 && res.status < 400) {
+      await res.body?.cancel().catch(() => {});
+      throw new BotApiError(res.status, "bot answered with a redirect; register its final URL");
+    }
     return res;
   } catch (err) {
+    if (err instanceof BotApiError) throw err;
     if (err instanceof Error && err.name === "AbortError") {
       throw new BotUnreachableError(`Request to ${path} timed out after ${timeoutMs}ms`, true);
     }

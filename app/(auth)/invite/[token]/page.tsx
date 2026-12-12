@@ -9,6 +9,7 @@ import { Button } from "@/components/button";
 import { getCurrentUserOrNull } from "@/lib/current-user";
 import { db } from "@/lib/db";
 import { invitations } from "@/lib/db/schema";
+import { hashInviteToken } from "@/lib/invite-token";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +30,7 @@ export default async function InvitePage({
   const [invite] = await db
     .select()
     .from(invitations)
-    .where(eq(invitations.token, token))
+    .where(eq(invitations.token, hashInviteToken(token)))
     .limit(1);
   const valid = invite && invite.acceptedAt === null && invite.expiresAt > new Date();
 

@@ -29,8 +29,9 @@ export function processValueRows(
     setting && setting.hot && !setting.secret
       ? setting.value
       : processes.reduce((a, b) => (parseBotDate(b.started_at) > parseBotDate(a.started_at) ? b : a)).value;
+  const secret = setting?.secret === true;
   return processes
-    .map((p) => ({ ...p, stale: !same(p.value, reference) }))
+    .map((p) => ({ ...p, value: secret ? "********" : p.value, stale: secret ? false : !same(p.value, reference) }))
     .sort((a, b) => a.process.localeCompare(b.process) || a.instance.localeCompare(b.instance));
 }
 

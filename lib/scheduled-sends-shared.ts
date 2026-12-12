@@ -29,7 +29,7 @@ export const ScheduleInputSchema = z
     kind: ScheduledSendScheduleKindSchema,
     run_at: z.string().optional(),
     time: z.string().optional(),
-    weekdays: z.array(z.number().int().min(0).max(6)).optional(),
+    weekdays: z.array(z.number().int().min(0).max(6)).max(7).optional(),
     day_of_month: z.number().int().optional(),
   })
   .superRefine((s, ctx) => {
@@ -55,12 +55,27 @@ export const ScheduledSendInputSchema = z
     content_type: ScheduledSendContentTypeSchema,
     content: z.string().trim().min(1, "contentRequired").max(SCHEDULED_SEND_LIMITS.text, "contentTooLong"),
     audience: ScheduledSendAudienceSchema,
-    chat_jids: z.array(z.string().trim().min(1)).max(SCHEDULED_SEND_LIMITS.chatJids, "tooManyChats").nullable(),
-    regions: z.array(z.string().trim().min(1)).max(SCHEDULED_SEND_LIMITS.regions, "tooManyRegions").nullable(),
-    platforms: z.array(BroadcastPlatformSchema).min(1).nullable(),
+    chat_jids: z
+      .array(z.string().trim().min(1).max(200))
+      .max(SCHEDULED_SEND_LIMITS.chatJids, "tooManyChats")
+      .nullable(),
+    regions: z
+      .array(z.string().trim().min(1).max(200))
+      .max(SCHEDULED_SEND_LIMITS.regions, "tooManyRegions")
+      .nullable(),
+    platforms: z.array(BroadcastPlatformSchema).min(1).max(3).nullable(),
     schedule: ScheduleInputSchema,
   })
   .superRefine((f, ctx) => {
+    for (const [field, arr] of [
+      ["chat_jids", f.chat_jids],
+      ["regions", f.regions],
+      ["platforms", f.platforms],
+    ] as const) {
+      if (arr && new Set(arr).size !== arr.length) {
+        ctx.addIssue({ code: "custom", message: "invalidInput", path: [field] });
+      }
+    }
     if (f.content_type === "prompt" && f.content.length > SCHEDULED_SEND_LIMITS.prompt) {
       ctx.addIssue({ code: "custom", message: "promptTooLong", path: ["content"] });
     }
