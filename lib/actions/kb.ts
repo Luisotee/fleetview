@@ -157,7 +157,15 @@ async function uploadKbSequentially(
 ): Promise<KbBatchUploadResponse> {
   const results: KbBatchFileResult[] = [];
   for (const file of files) {
-    if (recheck && !(await recheck())) break;
+    if (recheck) {
+      let ok = false;
+      try {
+        ok = await recheck();
+      } catch {
+        ok = false;
+      }
+      if (!ok) break;
+    }
     try {
       const one = await uploadKb(conn, file);
       results.push({
@@ -246,10 +254,32 @@ export async function uploadKbBatchAction(
   for (const file of files) {
     if (file.size === 0) return reject(tk("emptyFile"));
     if (!/\.pdf$/i.test(file.name)) return reject(t("pdfOnly"));
-    if ((await file.slice(0, 5).text()) !== "%PDF-") return reject(t("pdfOnly"));
+    if (!(await file.slice(0, 1024).text()).includes("%PDF-")) return reject(t("pdfOnly"));
     if (file.size > KB_MAX_FILE_SIZE_BYTES) {
       return reject(tk("fileTooLarge", { max: KB_MAX_FILE_SIZE_BYTES / (1024 * 1024) }));
     }
+  }
+
+  // Snapshot the bot fingerprint BEFORE the batch call (it can run ~112s): a
+  // re-point or re-key during it must fail the fallback recheck, not pass it.
+  let botFingerprint: BotFingerprint | null = null;
+  let meId: string | null = null;
+  try {
+    const [bot] = await db
+      .select({
+        baseUrl: bots.baseUrl,
+        apiKeyCiphertext: bots.apiKeyCiphertext,
+        apiKeyIv: bots.apiKeyIv,
+        apiKeyAuthTag: bots.apiKeyAuthTag,
+      })
+      .from(bots)
+      .where(eq(bots.id, botId))
+      .limit(1);
+    botFingerprint = bot ?? null;
+    meId = (await getCurrentUser()).id;
+  } catch {
+    botFingerprint = null;
+    meId = null;
   }
 
   let res: KbBatchUploadResponse;
@@ -270,19 +300,8 @@ export async function uploadKbBatchAction(
       return { ok: false, error: failure.message, disposition };
     }
     try {
-      const [bot] = await db
-        .select({
-          baseUrl: bots.baseUrl,
-          apiKeyCiphertext: bots.apiKeyCiphertext,
-          apiKeyIv: bots.apiKeyIv,
-          apiKeyAuthTag: bots.apiKeyAuthTag,
-        })
-        .from(bots)
-        .where(eq(bots.id, botId))
-        .limit(1);
-      const me = await getCurrentUser();
       res = await uploadKbSequentially(conn, files, async () =>
-        bot ? stillAuthorized(botId, me.id, bot) : false,
+        botFingerprint && meId ? stillAuthorized(botId, meId, botFingerprint) : false,
       );
     } catch (fallbackErr) {
       const fallbackFailure = toFailure(fallbackErr);

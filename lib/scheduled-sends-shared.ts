@@ -34,6 +34,7 @@ export const ScheduleInputSchema = z
   })
   .superRefine((s, ctx) => {
     const issue = (message: string) => ctx.addIssue({ code: "custom", message });
+    if (s.weekdays && new Set(s.weekdays).size !== s.weekdays.length) issue("scheduleWeekdaysRequired");
     if (s.kind === "once") {
       if (!s.run_at || !RUN_AT_RE.test(s.run_at)) issue("scheduleDateInvalid");
       return;

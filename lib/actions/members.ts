@@ -6,7 +6,7 @@ import { headers } from "next/headers";
 import { z } from "zod";
 
 import { isAPIError } from "better-auth/api";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 
 import { filterExistingBotIds, setMemberBotAccess } from "@/lib/access";
 import { auth } from "@/lib/auth";
@@ -38,14 +38,12 @@ async function dropPendingInvites(inviterId: string): Promise<void> {
     .where(and(eq(invitations.invitedBy, inviterId), isNull(invitations.acceptedAt)));
 }
 
-/** True when `targetId` is the only remaining admin. */
-async function isLastAdmin(targetId: string): Promise<boolean> {
-  const rows = await db
-    .select({ id: user.id })
-    .from(user)
-    .where(eq(user.role, "admin"));
-  return rows.length === 1 && rows[0]?.id === targetId;
-}
+/**
+ * SQL fragment: more than one admin exists. Used inside the demote/remove
+ * write itself, so the last-admin check and the write are one atomic
+ * statement (two admins demoting each other cannot both pass).
+ */
+const moreThanOneAdmin = sql`(SELECT COUNT(*) FROM "user" WHERE "role" = 'admin') > 1`;
 
 const roleSchema = z.enum(["admin", "member"]);
 
@@ -65,17 +63,26 @@ export async function changeMemberRoleAction(userId: string, role: string): Prom
       .where(eq(user.id, userId))
       .limit(1);
     if (!target) return { ok: false, error: t("invalidInput") };
-    if (target.role === "admin" && parsedRole.data !== "admin" && (await isLastAdmin(userId))) {
-      return { ok: false, error: t("lastAdminProtected") };
-    }
     // A role change starts the user from no bot grants: admins can't see or edit
     // grants (they reach every bot), so leftovers would silently come back on a
     // later demotion. Cleared BEFORE setRole so a promotion can't leave stale rows.
     const roleChanges = (target.role ?? "member") !== parsedRole.data;
     if (roleChanges) await setMemberBotAccess(userId, [], admin.id);
     // A demoted admin's pending invites (which can carry the admin role) lapse.
-    if (target.role === "admin" && parsedRole.data !== "admin") await dropPendingInvites(userId);
-    await auth.api.setRole({ headers: await headers(), body: { userId, role: parsedRole.data } });
+    const demotingAdmin = target.role === "admin" && parsedRole.data !== "admin";
+    if (demotingAdmin) await dropPendingInvites(userId);
+    if (demotingAdmin) {
+      // Atomic last-admin guard: the conditional UPDATE only lands while more
+      // than one admin exists, so concurrent demotions cannot strand the org.
+      const updated = await db
+        .update(user)
+        .set({ role: parsedRole.data })
+        .where(and(eq(user.id, userId), eq(user.role, "admin"), moreThanOneAdmin))
+        .returning({ id: user.id });
+      if (updated.length === 0) return { ok: false, error: t("lastAdminProtected") };
+    } else {
+      await auth.api.setRole({ headers: await headers(), body: { userId, role: parsedRole.data } });
+    }
     await writeAudit({
       botId: null,
       actor: admin.email,
@@ -137,9 +144,6 @@ export async function removeMemberAction(userId: string): Promise<ActionState> {
       .from(user)
       .where(eq(user.id, userId))
       .limit(1);
-    if (target?.role === "admin" && (await isLastAdmin(userId))) {
-      return { ok: false, error: t("lastAdminProtected") };
-    }
     await dropPendingInvites(userId);
     // Also drop pending invites addressed to the removed person, so a stale
     // pre-removal invite cannot revive the account.
@@ -148,7 +152,17 @@ export async function removeMemberAction(userId: string): Promise<ActionState> {
         .delete(invitations)
         .where(and(eq(invitations.email, target.email.toLowerCase()), isNull(invitations.acceptedAt)));
     }
-    await auth.api.removeUser({ headers: await headers(), body: { userId } });
+    if (target?.role === "admin") {
+      // Atomic last-admin guard (sessions/accounts cascade from the user row,
+      // as auth.api.removeUser relies on the same cascade).
+      const deleted = await db
+        .delete(user)
+        .where(and(eq(user.id, userId), eq(user.role, "admin"), moreThanOneAdmin))
+        .returning({ id: user.id });
+      if (deleted.length === 0) return { ok: false, error: t("lastAdminProtected") };
+    } else {
+      await auth.api.removeUser({ headers: await headers(), body: { userId } });
+    }
     await writeAudit({
       botId: null,
       actor: admin.email,

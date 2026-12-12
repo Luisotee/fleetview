@@ -1,3 +1,5 @@
+UPDATE "invitations" SET "token" = encode(sha256(convert_to("token", 'UTF8')), 'hex') WHERE length("token") <> 64;
+--> statement-breakpoint
 DELETE FROM "invitations" i USING "invitations" j
 WHERE i."accepted_at" IS NULL AND j."accepted_at" IS NULL
   AND i."email" = j."email" AND i."id" <> j."id"

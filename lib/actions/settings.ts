@@ -58,13 +58,22 @@ export async function patchSettingsAction(
     const conn = await getBotConnectionOr404(botId);
     const current = await getSettings(conn);
     const byKey = new Map(current.settings.map((s) => [s.key, s]));
+    // A <select> sends strings; coerce numeric choices back to numbers so the
+    // bot receives the declared type.
+    const normalized: Record<string, SettingValue> = {};
     for (const [key, value] of Object.entries(overrides)) {
       const setting = byKey.get(key);
-      if (!setting || setting.secret || !setting.hot || !valueMatchesType(setting, value)) {
+      let v: SettingValue = value;
+      if (setting && typeof value === "string") {
+        if (setting.type === "int" && /^-?\d+$/.test(value.trim())) v = parseInt(value, 10);
+        else if (setting.type === "float" && value.trim() !== "" && Number.isFinite(Number(value))) v = Number(value);
+      }
+      normalized[key] = v;
+      if (!setting || setting.secret || !setting.hot || !valueMatchesType(setting, v)) {
         return invalidInput();
       }
     }
-    const settings = await patchSettings(conn, overrides);
+    const settings = await patchSettings(conn, normalized);
     const user = await getCurrentUser();
     await writeAudit({
       botId,
